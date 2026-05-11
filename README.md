@@ -37,6 +37,10 @@
 * Include required keys like database URL and secret keys
 
 ## Team
+~ Minhu Parthasarathy (Frontend-React)
+~ Kameshwar (Database-Mongo DB)
+~ Aarthi Palaniraja (Styling using CSS)
+~ Kamalesh Karthikeyan (Backend)
 
 * Add team member names here
 
