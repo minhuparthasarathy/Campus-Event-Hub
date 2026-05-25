@@ -1,16 +1,42 @@
-# React + Vite
+# Campus Event Hub
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Overview
 
-Currently, two official plugins are available:
+Campus Event Hub is a web application for managing and discovering campus events.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+It helps:
+- Students view and register for events
+- Organizers create and manage events
 
-## React Compiler
+## Features
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- View events
+- Register for events
+- Create and manage events
+- User authentication
 
-## Expanding the ESLint configuration
+## Tech Stack
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- React
+- Node.js
+- Express
+- MongoDB
+
+## Project Structure
+
+- client → Frontend
+- server → Backend
+
+## Setup
+
+1. Clone the repository
+2. Install dependencies
+3. Run backend server
+4. Run frontend server
+
+## Team
+
+- Minhu Parthasarathy — Frontend React
+- Kameshwar — MongoDB
+- Aarthi Palaniraja — CSS Styling
+- Kamalesh Karthikeyan — Backend
