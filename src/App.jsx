@@ -8,6 +8,7 @@ import Navbar from "./components/navbar";
 import ForgotPassword from "./pages/forgot-password";
 import Studentform from "./pages/studentform";
 import Organiserform from "./pages/organiserform";
+import CreateEvent from "./pages/createEvent";
 
 
 function App(){
@@ -25,6 +26,7 @@ return(
   <Route path='/forgot-password' element={<ForgotPassword/>}/>
   <Route path='/studentform' element={<Studentform/>}/>
   <Route path='/organiserform' element={<Organiserform/>}/>
+  <Route path='/createEvent' element={<CreateEvent/>}/>
 
 
 </Routes>

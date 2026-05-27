@@ -101,6 +101,7 @@ function Organiserform(){
        <br/><br/>
        <label>*Gender:
        <select>
+              <option value="">Select</option>
               <option value="1">Male</option>
               <option value="2">Female</option>
               <option value="3">Others</option>
@@ -124,6 +125,7 @@ function Organiserform(){
        <h3>Academic Details</h3>
        <label>*Department
        <select required>
+              <option value="">Select</option>
               <option value="1">CSE</option>
               <option value="2">ECE</option>
               <option value="3">AIDS</option>
@@ -135,7 +137,7 @@ function Organiserform(){
        </label>
        <br/><br/>
        <label>*Experience (in Years):
-       <input type="number" placeholder="Enter your years of experience Eg.4 years" required onChange={(e)=>setYr(e.target.value)}/>
+       <input type="number" min="1" placeholder="Enter your years of experience Eg.4 years" required onChange={(e)=>setYr(e.target.value)}/>
        </label>
        <br/><br/>
        <label>*Organiser number

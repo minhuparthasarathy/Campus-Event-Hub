@@ -80,16 +80,17 @@ function Studentform(){
        <h2>Student Form</h2>
 
        <h3>Personal Details</h3>
-       <label>*Name:
+       <label><span>*</span>Name:
        <input type="text" placeholder="Enter your name" required onChange={(e)=>setName(e.target.value)}/>
        </label>
        <br/><br/>
-       <label>*DOB:
+       <label><span>*</span>DOB:
        <input type="date" required onChange={(e)=>setDob(e.target.value)}/>
        </label>
        <br/><br/>
-       <label>*Gender:
-       <select>
+       <label><span>*</span>Gender:
+       <select> 
+              <option value="">Select</option>
               <option value="1">Male</option>
               <option value="2">Female</option>
               <option value="3">Others</option>
@@ -98,17 +99,18 @@ function Studentform(){
        </label>
 
        <h3>Contact Information</h3>
-       <label>*Email/Gmail:
+       <label><span>*</span>Email/Gmail:
               <input type="email" placeholder="Enter your Email/Gmail" required onChange={(e)=>setEmail(e.target.value)}/>
        </label>
        <br/><br/>
-       <label>*Phone number:
+       <label><span>*</span>Phone number:
               <input type="tel" placeholder="Enter your Phone number" required onChange={(e)=>setNum(e.target.value)}/>
        </label>
 
        <h3>Academic Details</h3>
-       <label>*Department
+       <label><span>*</span>Department
        <select required>
+              <option value="">Select</option>
               <option value="1">CSE</option>
               <option value="2">ECE</option>
               <option value="3">AIDS</option>
@@ -119,8 +121,9 @@ function Studentform(){
        </select>
        </label>
        <br/><br/>
-       <label>*Year:
+       <label><span>*</span>Year:
        <select required>
+              <option value="">Select</option>
               <option value="1">I</option>
               <option value="2">II</option>
               <option value="3">III</option>
@@ -128,26 +131,26 @@ function Studentform(){
        </select>
        </label>
        <br/><br/>
-       <label>*Register number
+       <label><span>*</span>Register number
               <input type="text" placeholder="Enter your Register number" required onChange={(e)=>setRegn(e.target.value)}/>
        </label>
 
        <h3>Account Setup</h3>
-       <label>*Username:
+       <label><span>*</span>Username:
       <input type="text" placeholder="Enter username" required onChange={(e)=>setUname(e.target.value)}/>
        </label>
        <br/><br/>
-       <label>*Skills:
+       <label><span>*</span>Skills:
               <textarea placeholder="Enter your skill (comma seperated). Eg:React,Java,Python" rows="5" cols="20" required></textarea> 
        </label>
        <br/><br/>
        <label>Social Handles (*All fields are mandatory):
               <br/><br/>
-              <label>*LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" required onChange={(e)=>setLinkedIn(e.target.value)}/>
+              <label><span>*</span>LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" required onChange={(e)=>setLinkedIn(e.target.value)}/>
               <br/><br/>
-              <label>*Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
+              <label><span>*</span>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
               <br/><br/>
-              <label>*Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
+              <label><span>*</span>Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
        </label>
        <br/><br/>
        <button type="submit">Submit</button>
