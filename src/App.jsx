@@ -9,6 +9,9 @@ import ForgotPassword from "./pages/forgot-password";
 import Studentform from "./pages/studentform";
 import Organiserform from "./pages/organiserform";
 import CreateEvent from "./pages/createEvent";
+import Profile from './pages/profile';
+import EditProfile from './pages/editProfile';
+import NotFound from './pages/notFound';
 
 
 function App(){
@@ -27,6 +30,9 @@ return(
   <Route path='/studentform' element={<Studentform/>}/>
   <Route path='/organiserform' element={<Organiserform/>}/>
   <Route path='/createEvent' element={<CreateEvent/>}/>
+  <Route path='/profile' element={<Profile/>}/>
+  <Route path='/editProfile' element={<EditProfile/>}/>
+  <Route path='/*' element={<NotFound/>}/>
 
 
 </Routes>

@@ -11,7 +11,7 @@ function Navbar(){
                 <li><Link to="/studentDashboard">Student Dashboard</Link></li>
                 <li><Link to="/studentform">Student Registration form</Link></li>
                 <li><Link to="/organiserform">Organiser Registration form</Link></li>
-
+                <li><Link to="/profile">Profile</Link></li>
             </ul>
         </nav>
     )
