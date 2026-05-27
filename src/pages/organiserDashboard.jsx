@@ -1,8 +1,10 @@
+import {useNavigate} from 'react-router-dom';
 function OrganiserDashboard(){
+    const navigate=useNavigate();
     return(
         <>
         <h3>Welcome to Organiser Dashboard</h3>
-        <button>Create an Event</button>
+        <button onClick={()=>navigate("/createEvent")} >Create an Event</button>
         <h1>My Events</h1>
 
         <div className="info">
