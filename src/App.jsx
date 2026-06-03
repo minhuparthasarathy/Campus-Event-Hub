@@ -12,6 +12,8 @@ import CreateEvent from "./pages/createEvent";
 import Profile from './pages/profile';
 import EditProfile from './pages/editProfile';
 import NotFound from './pages/notFound';
+import ResetPassword from './pages/resetPassword';
+import EventDetailsforstudent from './pages/eventDetailsforstudent'
 
 
 function App(){
@@ -33,6 +35,8 @@ return(
   <Route path='/profile' element={<Profile/>}/>
   <Route path='/editProfile' element={<EditProfile/>}/>
   <Route path='/*' element={<NotFound/>}/>
+  <Route path='/resetPassword' element={<ResetPassword/>}/>
+  <Route path='/eventDetailsforstudent' element={<EventDetailsforstudent/>}/>
 
 
 </Routes>
