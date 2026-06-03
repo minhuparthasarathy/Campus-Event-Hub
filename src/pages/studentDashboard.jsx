@@ -1,5 +1,6 @@
-
+import {useNavigate} from 'react-router-dom';
 function StudentDashboard(){
+    const navigate=useNavigate();
 
     return(
         <>
@@ -17,18 +18,21 @@ function StudentDashboard(){
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
             <button>Register now!</button>
+            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
         <div className="Events">
             <h3>UI/UX workshop</h3>
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
             <button>Register now!</button>
+            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
         <div className="Events">
             <h3>ML workshop</h3>
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
             <button>Register now!</button>
+            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
 
         <h1>Registered Events</h1>
@@ -37,18 +41,21 @@ function StudentDashboard(){
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
             <button>Withdraw</button>
+            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
         <div className="Events">
             <h3>DBMS workshop</h3>
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
             <button>Withdraw</button>
+            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
         <div className="Events">
             <h3>JS workshop</h3> 
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
             <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
              <button>Withdraw</button>
+             <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
         </div>
 
         <div className="Notifications">
