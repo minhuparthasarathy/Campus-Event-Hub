@@ -12,7 +12,7 @@ function StudentDashboard(){
             <p>Events Registered : 3</p>
             <p>Upcoming Events : 2</p>
         </div>
-        <h1>Upcoming Events</h1>
+        <h1>Explore Events</h1>
         <div className="Events">
             <h3>AI workshop</h3>
             <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
