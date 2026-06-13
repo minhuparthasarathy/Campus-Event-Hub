@@ -54,15 +54,15 @@ function Studentform(){
               return;
            }
 
-            else if (!linkedIn.includes("linkedin.com")) {
-               alert("Enter a valid LinkedIn URL");
-               return;
-             }
+             else if (linkedIn && !linkedIn.includes("linkedin.com")) {
+                alert("Enter a valid LinkedIn URL");
+                return;
+              }
 
-           else if (!github.includes("github.com")) {
-               alert("Enter a valid GitHub URL");
-               return;
-            }
+            else if (github && !github.includes("github.com")) {
+                alert("Enter a valid GitHub URL");
+                return;
+             }
 
             else if (portfolio && !portfolio.startsWith("https://")) {
                alert("Portfolio URL must start with https://");
@@ -140,17 +140,17 @@ function Studentform(){
       <input type="text" placeholder="Enter username" required onChange={(e)=>setUname(e.target.value)}/>
        </label>
        <br/><br/>
-       <label><span>*</span>Skills:
-              <textarea placeholder="Enter your skill (comma seperated). Eg:React,Java,Python" rows="5" cols="20" required></textarea> 
-       </label>
-       <br/><br/>
-       <label>Social Handles (*All fields are mandatory):
-              <br/><br/>
-              <label><span>*</span>LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" required onChange={(e)=>setLinkedIn(e.target.value)}/>
-              <br/><br/>
-              <label><span>*</span>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
-              <br/><br/>
-              <label><span>*</span>Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
+        <label>Skills:
+               <textarea placeholder="Enter your skill (comma seperated). Eg:React,Java,Python" rows="5" cols="20"></textarea> 
+        </label>
+        <br/><br/>
+         <label>Social Handles:
+                <br/><br/>
+                <label>LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" onChange={(e)=>setLinkedIn(e.target.value)}/>
+                <br/><br/>
+                <label>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
+                <br/><br/>
+                <label>Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
        </label>
        <br/><br/>
        <button type="submit">Submit</button>

@@ -9,7 +9,9 @@ function Profile(){
         college:"CIT",
         dept:"ECE",
         year:"II",
-
+        linkedin: "https://linkedin.com/in/katie",
+        github: "https://github.com/katie",
+        portfolio: "https://katieportfolio.com"
     }
     return(
         <>
@@ -24,6 +26,11 @@ function Profile(){
         <p><strong>College:</strong>{user.college}</p>
         <p><strong>Department:</strong>{user.dept}</p>
         <p><strong>Year:</strong>{user.year}</p>
+
+        <h3>Social Handles</h3>
+        <p><strong>LinkedIn:</strong> <a href={user.linkedin} target="_blank" rel="noreferrer">{user.linkedin}</a></p>
+        <p><strong>GitHub:</strong> <a href={user.github} target="_blank" rel="noreferrer">{user.github}</a></p>
+        <p><strong>Portfolio:</strong> <a href={user.portfolio} target="_blank" rel="noreferrer">{user.portfolio}</a></p>
 
         <button onClick={()=>navigate("/login")}>Logout</button>
 
