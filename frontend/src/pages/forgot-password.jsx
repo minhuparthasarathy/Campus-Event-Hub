@@ -8,7 +8,7 @@ function ForgotPassword(){
     const handleClick=(e)=>{
               e.preventDefault();
 
-              if(!email.endsWith('@gmail.com') && !email.endsWith('@email.com')){
+              if(!email.endsWith("@citchennai.net")){
                alert('Enter a valid email/gmail');
                return;
               }

@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import { useNavigate } from 'react-router-dom';
 
 function Organiserform(){
        const [email, setEmail]= useState("");
@@ -12,7 +13,8 @@ function Organiserform(){
        const [portfolio,setPortfolio]=useState("");
        const [org,setOrg]=useState("");
        const [yr,setYr]=useState("");
-
+       const navigate=useNavigate();
+       
 
        const handleform=(e)=>{
               e.preventDefault();
@@ -26,7 +28,7 @@ function Organiserform(){
                 return;
             }
 
-           else if(!email.endsWith('@gmail.com') && !email.endsWith('@email.com')){
+           else if(!email.endsWith("@citchennai.net")){
                alert('Enter a valid email/gmail');
                return;
            }
@@ -81,6 +83,7 @@ function Organiserform(){
             }
             else{
                alert("Form submitted successfully");
+               navigate("/organiserDashboard");
             }
        };
 
@@ -155,7 +158,7 @@ function Organiserform(){
         <br/><br/>
          <label>Social Handles:
                 <br/><br/>
-                <label>LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" onChange={(e)=>setLinkedIn(e.target.value)}/>
+                <label><span>*</span>LinkedIn:</label><input type="url" required placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" onChange={(e)=>setLinkedIn(e.target.value)}/>
                 <br/><br/>
                 <label>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
                 <br/><br/>

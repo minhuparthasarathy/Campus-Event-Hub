@@ -5,11 +5,12 @@ function CreateEvent(){
      const [stime,setStime]=useState("");
      const [etime,setEtime]=useState("");
      const [image,setImage]=useState(null);
+     const [url,setUrl]=useState("");
 
      const handleform=(e)=>{
               e.preventDefault();
 
-              if(!email.endsWith('@gmail.com') && !email.endsWith('@email.com')){
+              if(!email.endsWith("@citchennai.net")){
                alert('Enter a valid email/gmail');
                return;
               }
@@ -20,6 +21,10 @@ function CreateEvent(){
               else if(etime<=stime){
                 alert("Enter valid Start and End time to the event");
                 return;
+              }
+              else if (url && !url.startsWith("https://")) {
+               alert("URL must start with https://");
+               return;
               }
               else{
                alert("Event Created Successfully!");
@@ -118,6 +123,10 @@ function CreateEvent(){
                 <option value="1">Yes</option>
                 <option value="2">No</option>
             </select>
+            </label>
+            <br/><br/>
+            <label><span>*</span>Event URL:
+            <input type="url" placeholder="Enter Event URL" required onChange={(e)=>setUrl(e.target.value)}/>
             </label>
             <br/><br/>
             <button type="submit">Submit</button>
