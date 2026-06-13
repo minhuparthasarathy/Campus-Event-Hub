@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import { useNavigate } from 'react-router-dom';
 
 function Studentform(){
        const [email, setEmail]= useState("");
@@ -10,6 +11,7 @@ function Studentform(){
        const [linkedIn,setLinkedIn]=useState("");
        const [github,setGithub]=useState("");
        const [portfolio,setPortfolio]=useState("");
+       const navigate=useNavigate();
 
 
        const handleform=(e)=>{
@@ -19,7 +21,7 @@ function Studentform(){
               const currentYear = new Date().getFullYear();
               const regex = /^[0-9]+$/;
 
-           if(!email.endsWith('@gmail.com') && !email.endsWith('@email.com')){
+           if(!email.endsWith("@citchennai.net")){
                alert('Enter a valid email/gmail');
                return;
            }
@@ -70,6 +72,7 @@ function Studentform(){
             }
             else{
                alert("Form submitted successfully");
+               navigate("/studentDashboard");
             }
        };
 

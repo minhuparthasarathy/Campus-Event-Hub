@@ -20,7 +20,7 @@ function Login(){
           alert("Please enter a Email");
           return;
         }
-        else if(!email.endsWith('@gmail.com') && !email.endsWith('@email.com')){
+        else if(!email.endsWith("@citchennai.net")){
             alert('Enter a valid email/gmail');
             return;
         }

@@ -8,6 +8,7 @@ function Signup(){
     const[password,setPassword]= useState("");
     const[conpassword,setConpassword]= useState("");
     const [showpass,setShowpass]=useState(false);
+    const [role,setRole]=useState("");
     
     const handleSignup=()=>{
 
@@ -26,7 +27,7 @@ function Signup(){
         return;
     }
 
-    else if(!email.endsWith("@gmail.com") && !email.endsWith("@email.com")){
+    else if(!email.endsWith("@citchennai.net")){
         alert('Enter a valid email/gmail');
         return;
     }
@@ -45,9 +46,14 @@ function Signup(){
         alert("The password entered in confirm password must be same as the password entered previously");
         return;
     }
+    else if(role===""){
+        alert("Please enter a Role");
+        return;
+    }
 
     alert("An account was created successfully! Welcome to Campus connect hub!");
-    navigate('/studentDashboard',{
+    navigate(role==="1"?
+        "/studentform" : "/organiserform",{
             state:{
                 username:email
             }
@@ -63,6 +69,14 @@ function Signup(){
                 <br/><br/>
                 <label>Email:</label>
                 <input type="email" placeholder="Enter your email" onChange={(e)=>{setEmail(e.target.value)}}/>
+                <br/><br/>
+                <label><span>*</span>Role:
+                <select onChange={(e) => setRole(e.target.value)}> 
+                <option value="">Select</option>
+                <option value="1">Student</option>
+                <option value="2">Organiser</option>
+                </select>
+                </label>
                 <br/><br/>
                 <label>Password:</label>
                 <input type={showpass ? "text" : "password"} placeholder="Enter your password" onChange={(e)=>{setPassword(e.target.value)}}/>

@@ -4,7 +4,7 @@ function Profile(){
     const navigate=useNavigate();
     const user={
         username:"Katie",
-        email:"katie@email.com",
+        email:"katie@citchennai.net",
         role:"Student",
         college:"CIT",
         dept:"ECE",
