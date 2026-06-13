@@ -76,22 +76,6 @@ function Signup(){
     }
 
     if (data.user) {
-        // 2. Insert into profiles table
-        const { error: profileError } = await supabase.from('profiles').insert([
-            {
-                id: data.user.id,
-                name: name,
-                email: cleanEmail,
-                role: userRole
-            }
-        ]);
-
-        if (profileError) {
-            alert("Profile creation error: " + profileError.message);
-            setLoading(false);
-            return;
-        }
-
         alert("An account was created successfully! Welcome to Campus connect hub!");
         navigate(userRole === "student" ? "/studentform" : "/organiserform", {
             state: {

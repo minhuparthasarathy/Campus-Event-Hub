@@ -1,22 +1,34 @@
 import {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
+import { supabase } from '../supabaseClient';
 
 function ForgotPassword(){
     const [email,setEmail]=useState("");
+    const [loading, setLoading] = useState(false);
     const navigate=useNavigate();
 
-    const handleClick=(e)=>{
-              e.preventDefault();
+    const handleClick=async(e)=>{
+        e.preventDefault();
 
-              if(!email.endsWith("@citchennai.net")){
-               alert('Enter a valid email/gmail');
-               return;
-              }
-              else{
-               alert("Reset link has been sent to your mail...");
-               navigate("/ResetPassword");
-              }
-            }
+        const cleanEmail = email.trim().toLowerCase();
+        if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
+            alert('Enter a valid email/gmail');
+            return;
+        }
+
+        setLoading(true);
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+            redirectTo: window.location.origin + '/resetPassword'
+        });
+
+        if (error) {
+            alert("Error sending reset link: " + error.message);
+        } else {
+            alert("Reset link has been sent to your email!");
+            navigate("/login");
+        }
+        setLoading(false);
+    }
 
     return (
         <>
@@ -25,7 +37,9 @@ function ForgotPassword(){
         <input type="email" placeholder="Enter your email" required onChange={(e)=>setEmail(e.target.value)}/>
         <br/><br/>
         </label>
-        <button onClick={handleClick}>Send Reset Link</button>
+        <button disabled={loading} onClick={handleClick}>
+            {loading ? "Sending..." : "Send Reset Link"}
+        </button>
         
         </>
     )
