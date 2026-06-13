@@ -1,9 +1,15 @@
-import {useState} from 'react';
-import { useNavigate } from 'react-router-dom';
+import {useState, useEffect} from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { supabase } from '../supabaseClient';
 
 function Organiserform(){
-       const [email, setEmail]= useState("");
-       const [name,setName]=useState("");
+       const location = useLocation();
+       const navigate = useNavigate();
+       const stateData = location.state || {};
+
+       const [userId, setUserId] = useState(stateData.userId || "");
+       const [email, setEmail] = useState(stateData.email || "");
+       const [name, setName] = useState(stateData.name || "");
        const [dob,setDob]=useState("");
        const [num,setNum]=useState("");
        const [orgno,setOrgno]=useState("");
@@ -13,10 +19,33 @@ function Organiserform(){
        const [portfolio,setPortfolio]=useState("");
        const [org,setOrg]=useState("");
        const [yr,setYr]=useState("");
-       const navigate=useNavigate();
-       
+       const [loading, setLoading] = useState(false);
 
-       const handleform=(e)=>{
+       useEffect(() => {
+           const checkSession = async () => {
+               if (!userId) {
+                   const { data: { user } } = await supabase.auth.getUser();
+                   if (user) {
+                       setUserId(user.id);
+                       setEmail(user.email);
+                       const { data: profile } = await supabase
+                           .from('profiles')
+                           .select('name')
+                           .eq('id', user.id)
+                           .single();
+                       if (profile) {
+                           setName(profile.name);
+                       }
+                   } else {
+                       alert("Please log in to set up your profile");
+                       navigate('/login');
+                   }
+               }
+           };
+           checkSession();
+       }, [userId, navigate]);
+
+       const handleform= async (e)=>{
               e.preventDefault();
               const nameRegex = /^[A-Za-z\s]*$/;
               const birthYear = new Date(dob).getFullYear();
@@ -81,91 +110,127 @@ function Organiserform(){
                alert("Portfolio URL must start with https://");
                return;
             }
-            else{
-               alert("Form submitted successfully");
-               navigate("/organiserDashboard");
+            
+            setLoading(true);
+
+            try {
+                // 1. Update general profiles entry
+                const { error: profileError } = await supabase
+                    .from('profiles')
+                    .update({
+                        name,
+                        phone: num
+                    })
+                    .eq('id', userId);
+
+                if (profileError) throw profileError;
+
+                // 2. Insert role-specific organiser profile details
+                const { error: organiserError } = await supabase
+                    .from('organiser_profiles')
+                    .upsert({
+                        profile_id: userId,
+                        organization_name: org,
+                        experience: parseInt(yr) || 0,
+                        organiser_number: orgno
+                    });
+
+                if (organiserError) throw organiserError;
+
+                alert("Organiser profile completed successfully!");
+                navigate('/organiserDashboard', {
+                    state: {
+                        userId,
+                        username: email
+                    }
+                });
+            } catch (err) {
+                alert("Onboarding failed: " + err.message);
+            } finally {
+                setLoading(false);
             }
        };
 
        return(
        <>
-       <form onSubmit={handleform}>
+        <form onSubmit={handleform}>
 
-       <h2>Organiser Form</h2>
+        <h2>Organiser Form</h2>
 
-       <h3>Personal Details</h3>
-       <label>*Name:
-       <input type="text" placeholder="Enter your name" required onChange={(e)=>setName(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <label>*DOB:
-       <input type="date" required onChange={(e)=>setDob(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <label>*Gender:
-       <select>
-              <option value="">Select</option>
-              <option value="1">Male</option>
-              <option value="2">Female</option>
-              <option value="3">Others</option>
-              
-       </select>
-       </label>
-
-       <h3>Contact Information</h3>
-       <label>*Organisation/Club Name:
-        <input type="text" placeholder="Enter your org/club name" required onChange={(e)=>setOrg(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <label>*Email/Gmail:
-              <input type="email" placeholder="Enter your Email/Gmail" required onChange={(e)=>setEmail(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <label>*Phone number:
-              <input type="tel" placeholder="Enter your Phone number" required onChange={(e)=>setNum(e.target.value)}/>
-       </label>
-
-       <h3>Academic Details</h3>
-       <label>*Department
-       <select required>
-              <option value="">Select</option>
-              <option value="1">CSE</option>
-              <option value="2">ECE</option>
-              <option value="3">AIDS</option>
-              <option value="4">AIML</option>
-              <option value="5">IT</option>
-              <option value="6">CSBS</option>
-              <option value="7">BME</option>
-       </select>
-       </label>
-       <br/><br/>
-       <label>*Experience (in Years):
-       <input type="number" min="1" placeholder="Enter your years of experience Eg.4 years" required onChange={(e)=>setYr(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <label>*Organiser number
-              <input type="text" placeholder="Enter your Organiser number" required onChange={(e)=>setOrgno(e.target.value)}/>
-       </label>
-
-       <h3>Account Setup</h3>
-       <label>*Username:
-      <input type="text" placeholder="Enter username" required onChange={(e)=>setUname(e.target.value)}/>
-       </label>
-       <br/><br/>
-        <label>Skills:
-               <textarea placeholder="Enter your skill (comma seperated). Eg:React,Java,Python" rows="5" cols="20"></textarea> 
+        <h3>Personal Details</h3>
+        <label>Name:
+        <input type="text" placeholder="Enter your name" value={name} required onChange={(e)=>setName(e.target.value)}/>
         </label>
         <br/><br/>
-         <label>Social Handles:
-                <br/><br/>
-                <label><span>*</span>LinkedIn:</label><input type="url" required placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" onChange={(e)=>setLinkedIn(e.target.value)}/>
-                <br/><br/>
-                <label>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
-                <br/><br/>
-                <label>Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
-       </label>
-       <br/><br/>
-       <button type="submit">Submit</button>
+        <label>DOB:
+        <input type="date" required onChange={(e)=>setDob(e.target.value)}/>
+        </label>
+        <br/><br/>
+        <label>Gender:
+        <select required>
+               <option value="">Select</option>
+               <option value="1">Male</option>
+               <option value="2">Female</option>
+               <option value="3">Others</option>
+        </select>
+        </label>
+
+        <h3>Contact Information</h3>
+        <label>Organisation/Club Name:
+         <input type="text" placeholder="Enter your org/club name" required onChange={(e)=>setOrg(e.target.value)}/>
+        </label>
+        <br/><br/>
+        <label>Email/Gmail:
+               <input type="email" placeholder="Enter your Email/Gmail" value={email} required readOnly/>
+        </label>
+        <br/><br/>
+        <label>Phone number:
+               <input type="tel" placeholder="Enter your Phone number" required onChange={(e)=>setNum(e.target.value)}/>
+        </label>
+
+        <h3>Academic Details</h3>
+        <label>Department
+        <select required>
+               <option value="">Select</option>
+               <option value="1">CSE</option>
+               <option value="2">ECE</option>
+               <option value="3">AIDS</option>
+               <option value="4">AIML</option>
+               <option value="5">IT</option>
+               <option value="6">CSBS</option>
+               <option value="7">BME</option>
+        </select>
+        </label>
+        <br/><br/>
+        <label>Experience (in Years):
+        <input type="number" min="1" placeholder="Enter your years of experience Eg.4 years" required onChange={(e)=>setYr(e.target.value)}/>
+        </label>
+        <br/><br/>
+        <label>Organiser number
+               <input type="text" placeholder="Enter your Organiser number" required onChange={(e)=>setOrgno(e.target.value)}/>
+        </label>
+
+        <h3>Account Setup</h3>
+        <label>Username:
+       <input type="text" placeholder="Enter username" required onChange={(e)=>setUname(e.target.value)}/>
+        </label>
+        <br/><br/>
+         <label>Skills:
+                <textarea placeholder="Enter your skill (comma seperated). Eg:React,Java,Python" rows="5" cols="20"></textarea> 
+         </label>
+         <br/><br/>
+          <label>Social Handles:
+                 <br/><br/>
+                 <label>LinkedIn:</label><input type="url" placeholder="Enter your LinkedIn URL Eg: https://linkedin.com/in/username" onChange={(e)=>setLinkedIn(e.target.value)}/>
+                 <br/><br/>
+                 <label>Github:</label><input type="url" placeholder="Enter your GitHub URL Eg: https://github.com/username" onChange={(e)=>setGithub(e.target.value)}/>
+                 <br/><br/>
+                 <label>Portfolio:</label><input type="url" placeholder="Enter your Portfolio URL Eg: https://yourportfolio.com" onChange={(e)=>setPortfolio(e.target.value)}/>
+        </label>
+        <br/><br/>
+        <button type="submit" disabled={loading}>
+            {loading ? "Submitting..." : "Submit"}
+        </button>
        </form>
        </>
        );

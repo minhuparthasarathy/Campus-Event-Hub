@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import { useNavigate } from 'react-router-dom';
+import { supabase } from '../supabaseClient';
 
 function Signup(){
     const navigate=useNavigate();
@@ -9,8 +10,9 @@ function Signup(){
     const[conpassword,setConpassword]= useState("");
     const [showpass,setShowpass]=useState(false);
     const [role,setRole]=useState("");
+    const [loading,setLoading]=useState(false);
     
-    const handleSignup=()=>{
+    const handleSignup=async()=>{
 
     if(name==="" && email==="" && password==="" && conpassword===""){
         alert("Fill all the fields to create an account ");
@@ -51,14 +53,54 @@ function Signup(){
         return;
     }
 
-    alert("An account was created successfully! Welcome to Campus connect hub!");
-    navigate(role==="1"?
-        "/studentform" : "/organiserform",{
-            state:{
-                username:email
+    setLoading(true);
+    const userRole = role === "1" ? "student" : "organiser";
+
+    // 1. Sign up user in Supabase Auth
+    const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+            data: {
+                name,
+                role: userRole
+            }
+        }
+    });
+
+    if (error) {
+        alert(error.message);
+        setLoading(false);
+        return;
+    }
+
+    if (data.user) {
+        // 2. Insert into profiles table
+        const { error: profileError } = await supabase.from('profiles').insert([
+            {
+                id: data.user.id,
+                name: name,
+                email: email,
+                role: userRole
+            }
+        ]);
+
+        if (profileError) {
+            alert("Profile creation error: " + profileError.message);
+            setLoading(false);
+            return;
+        }
+
+        alert("An account was created successfully! Welcome to Campus connect hub!");
+        navigate(userRole === "student" ? "/studentform" : "/organiserform", {
+            state: {
+                userId: data.user.id,
+                email: email,
+                name: name
             }
         });
-
+    }
+    setLoading(false);
     }
     return (
         <>
@@ -86,7 +128,9 @@ function Signup(){
                 <input type={showpass ? "text" : "password"} placeholder="Confirm your password" onChange={(e)=>{setConpassword(e.target.value)}}/>
                 <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
                 <br/><br/>
-                <button type="button" onClick={handleSignup}>Create an account</button>
+                <button type="button" disabled={loading} onClick={handleSignup}>
+                    {loading ? "Creating..." : "Create an account"}
+                </button>
 
                 <p>Already have an account? <a href="/login">Login here</a></p>
 
