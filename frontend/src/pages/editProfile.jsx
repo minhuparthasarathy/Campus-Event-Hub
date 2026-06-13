@@ -1,4 +1,7 @@
+import {useNavigate} from 'react-router-dom';
+
 function EditProfile(){
+    const navigate=useNavigate();
     return(
         <>
         <h2>Edit Profile</h2>
@@ -33,6 +36,23 @@ function EditProfile(){
        </select>
        </label>
        <br/><br/>
+       
+       <h2>Social Handles</h2>
+       <label>LinkedIn:
+           <input type="url" placeholder="Enter LinkedIn URL"/>
+       </label>
+       <br/><br/>
+       <label>GitHub:
+           <input type="url" placeholder="Enter GitHub URL"/>
+       </label>
+       <br/><br/>
+       <label>Portfolio:
+           <input type="url" placeholder="Enter Portfolio URL"/>
+       </label>
+       <br/><br/>
+       
+       <button onClick={()=>navigate("/profile")}>Save Changes</button>
+       <button onClick={()=>navigate("/profile")} style={{marginLeft: "10px"}}>Cancel</button>
         </>
     )
 }
