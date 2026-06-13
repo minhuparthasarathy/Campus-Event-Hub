@@ -56,10 +56,11 @@ function Studentform(){
               const currentYear = new Date().getFullYear();
               const regex = /^[0-9]+$/;
 
-           if(!email.endsWith("@citchennai.net")){
-               alert('Enter a valid email/gmail');
-               return;
-           }
+            const cleanEmail = email.trim().toLowerCase();
+            if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
+                alert('Enter a valid email/gmail');
+                return;
+            }
            else if(name.length<=3){
               alert('Name must be atleast 3 characters long');
               return;

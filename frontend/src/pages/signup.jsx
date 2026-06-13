@@ -29,7 +29,8 @@ function Signup(){
         return;
     }
 
-    else if(!email.endsWith("@citchennai.net")){
+    const cleanEmail = email.trim().toLowerCase();
+    if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
         alert('Enter a valid email/gmail');
         return;
     }
@@ -58,7 +59,7 @@ function Signup(){
 
     // 1. Sign up user in Supabase Auth
     const { data, error } = await supabase.auth.signUp({
-        email,
+        email: cleanEmail,
         password,
         options: {
             data: {
@@ -80,7 +81,7 @@ function Signup(){
             {
                 id: data.user.id,
                 name: name,
-                email: email,
+                email: cleanEmail,
                 role: userRole
             }
         ]);
@@ -95,7 +96,7 @@ function Signup(){
         navigate(userRole === "student" ? "/studentform" : "/organiserform", {
             state: {
                 userId: data.user.id,
-                email: email,
+                email: cleanEmail,
                 name: name
             }
         });
