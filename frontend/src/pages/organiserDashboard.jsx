@@ -19,17 +19,48 @@ function OrganiserDashboard(){
     useEffect(() => {
         const fetchOrganiserData = async () => {
             let activeId = userId;
+            let activeEmail = "";
+            let activeName = "";
+
             if (!activeId) {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
                     activeId = user.id;
                     setUserId(user.id);
+                    activeEmail = user.email || "";
+                    activeName = user.user_metadata?.name || "";
                 } else {
                     alert("Please log in to access the dashboard");
                     navigate('/login');
                     return;
                 }
+            } else {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    activeEmail = user.email || "";
+                    activeName = user.user_metadata?.name || "";
+                }
             }
+
+            // Check if organiser profile is completed
+            const { data: organiserProfile } = await supabase
+                .from('organiser_profiles')
+                .select('profile_id')
+                .eq('profile_id', activeId)
+                .maybeSingle();
+
+            if (!organiserProfile) {
+                alert("Please complete your organiser profile registration to access the dashboard.");
+                navigate('/organiserform', {
+                    state: {
+                        userId: activeId,
+                        email: activeEmail,
+                        name: activeName
+                    }
+                });
+                return;
+            }
+
             fetchEventsAndStats(activeId);
         };
         fetchOrganiserData();
@@ -231,7 +262,7 @@ function OrganiserDashboard(){
                     <p><strong>Category:</strong> {event.category} | <strong>Mode:</strong> {event.mode}</p>
                     <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
                     <button onClick={() => handleViewParticipants(event)} style={{marginRight: "10px"}}>View Participants</button>
-                    <button onClick={()=>navigate("/eventDetailsfororganiser")}>View Details</button>
+                    <button onClick={() => navigate(`/eventDetailsfororganiser?id=${event.id}`)}>View Details</button>
                 </div>
             ))
         )}

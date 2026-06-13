@@ -46,6 +46,25 @@ function StudentDashboard(){
                 setName(profile.name);
             }
 
+            // Check if student profile is completed
+            const { data: studentProfile } = await supabase
+                .from('student_profiles')
+                .select('profile_id')
+                .eq('profile_id', activeId)
+                .maybeSingle();
+
+            if (!studentProfile) {
+                alert("Please complete your student profile registration to access the dashboard.");
+                navigate('/studentform', {
+                    state: {
+                        userId: activeId,
+                        email: activeEmail,
+                        name: profile?.name || ""
+                    }
+                });
+                return;
+            }
+
             fetchEvents();
             fetchRegistrations(activeId);
         };

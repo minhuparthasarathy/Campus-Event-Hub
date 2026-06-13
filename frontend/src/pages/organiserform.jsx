@@ -21,29 +21,27 @@ function Organiserform(){
        const [yr,setYr]=useState("");
        const [loading, setLoading] = useState(false);
 
-       useEffect(() => {
-           const checkSession = async () => {
-               if (!userId) {
-                   const { data: { user } } = await supabase.auth.getUser();
-                   if (user) {
-                       setUserId(user.id);
-                       setEmail(user.email);
-                       const { data: profile } = await supabase
-                           .from('profiles')
-                           .select('name')
-                           .eq('id', user.id)
-                           .single();
-                       if (profile) {
-                           setName(profile.name);
-                       }
-                   } else {
-                       alert("Please log in to set up your profile");
-                       navigate('/login');
-                   }
-               }
-           };
-           checkSession();
-       }, [userId, navigate]);
+        useEffect(() => {
+            const checkSession = async () => {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    setUserId(user.id);
+                    setEmail(user.email);
+                    const { data: profile } = await supabase
+                        .from('profiles')
+                        .select('name')
+                        .eq('id', user.id)
+                        .single();
+                    if (profile && !name) {
+                        setName(profile.name);
+                    }
+                } else {
+                    alert("Please log in to set up your profile");
+                    navigate('/login');
+                }
+            };
+            checkSession();
+        }, [navigate]);
 
        const handleform= async (e)=>{
               e.preventDefault();
@@ -57,10 +55,11 @@ function Organiserform(){
                 return;
             }
 
-           else if(!email.endsWith("@citchennai.net")){
-               alert('Enter a valid email/gmail');
-               return;
-           }
+            const cleanEmail = email.trim().toLowerCase();
+            if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
+                alert('Enter a valid email/gmail');
+                return;
+            }
            else if(name.length<=3){
               alert('Name must be atleast 3 characters long');
               return;
@@ -114,16 +113,18 @@ function Organiserform(){
             setLoading(true);
 
             try {
-                // 1. Update general profiles entry
-                const { error: profileError } = await supabase
-                    .from('profiles')
-                    .update({
-                        name,
-                        phone: num
-                    })
-                    .eq('id', userId);
+                 // 1. Upsert general profiles entry
+                 const { error: profileError } = await supabase
+                     .from('profiles')
+                     .upsert({
+                         id: userId,
+                         role: 'organiser',
+                         name,
+                         email,
+                         phone: num
+                     });
 
-                if (profileError) throw profileError;
+                 if (profileError) throw profileError;
 
                 // 2. Insert role-specific organiser profile details
                 const { error: organiserError } = await supabase

@@ -24,30 +24,28 @@ function Studentform(){
        const [skills, setSkills] = useState("");
        const [loading, setLoading] = useState(false);
 
-       useEffect(() => {
-           const checkSession = async () => {
-               if (!userId) {
-                   const { data: { user } } = await supabase.auth.getUser();
-                   if (user) {
-                       setUserId(user.id);
-                       setEmail(user.email);
-                       // Fetch current profiles name
-                       const { data: profile } = await supabase
-                           .from('profiles')
-                           .select('name')
-                           .eq('id', user.id)
-                           .single();
-                       if (profile) {
-                           setName(profile.name);
-                       }
-                   } else {
-                       alert("Please log in to set up your profile");
-                       navigate('/login');
-                   }
-               }
-           };
-           checkSession();
-       }, [userId, navigate]);
+        useEffect(() => {
+            const checkSession = async () => {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    setUserId(user.id);
+                    setEmail(user.email);
+                    // Fetch current profiles name
+                    const { data: profile } = await supabase
+                        .from('profiles')
+                        .select('name')
+                        .eq('id', user.id)
+                        .single();
+                    if (profile && !name) {
+                        setName(profile.name);
+                    }
+                } else {
+                    alert("Please log in to set up your profile");
+                    navigate('/login');
+                }
+            };
+            checkSession();
+        }, [navigate]);
 
        const handleform = async (e) => {
               e.preventDefault();
@@ -56,10 +54,11 @@ function Studentform(){
               const currentYear = new Date().getFullYear();
               const regex = /^[0-9]+$/;
 
-           if(!email.endsWith("@citchennai.net")){
-               alert('Enter a valid email/gmail');
-               return;
-           }
+            const cleanEmail = email.trim().toLowerCase();
+            if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
+                alert('Enter a valid email/gmail');
+                return;
+            }
            else if(name.length<=3){
               alert('Name must be atleast 3 characters long');
               return;
@@ -109,16 +108,18 @@ function Studentform(){
             setLoading(true);
 
             try {
-                // 1. Update general profiles entry
-                const { error: profileError } = await supabase
-                    .from('profiles')
-                    .update({
-                        name,
-                        phone: num
-                    })
-                    .eq('id', userId);
+                 // 1. Upsert general profiles entry
+                 const { error: profileError } = await supabase
+                     .from('profiles')
+                     .upsert({
+                         id: userId,
+                         role: 'student',
+                         name,
+                         email,
+                         phone: num
+                     });
 
-                if (profileError) throw profileError;
+                 if (profileError) throw profileError;
 
                 // 2. Insert role-specific student profile details
                 const { error: studentError } = await supabase

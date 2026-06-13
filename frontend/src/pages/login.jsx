@@ -22,7 +22,8 @@ function Login(){
           alert("Please enter a Email");
           return;
         }
-        else if(!email.endsWith("@citchennai.net")){
+        const cleanEmail = email.trim().toLowerCase();
+        if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
             alert('Enter a valid email/gmail');
             return;
         }
@@ -33,7 +34,7 @@ function Login(){
         
         setLoading(true);
         const { data, error } = await supabase.auth.signInWithPassword({
-            email,
+            email: cleanEmail,
             password
         });
 

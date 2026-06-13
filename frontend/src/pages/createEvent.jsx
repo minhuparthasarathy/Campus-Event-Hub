@@ -34,8 +34,19 @@ function CreateEvent(){
              const { data: { user } } = await supabase.auth.getUser();
              if (user) {
                  setUserId(user.id);
-                 // Prepopulate contact email if available
                  setEmail(user.email || "");
+
+                 // Check user role in database profiles table
+                 const { data: profile, error } = await supabase
+                     .from('profiles')
+                     .select('role')
+                     .eq('id', user.id)
+                     .single();
+
+                 if (error || !profile || profile.role !== 'organiser') {
+                     alert("Access denied: Only accounts registered with the 'organiser' role are allowed to create events.");
+                     navigate('/login');
+                 }
              } else {
                  alert("Please log in to create events");
                  navigate('/login');
@@ -86,10 +97,11 @@ function CreateEvent(){
      const handleform = async (e) => {
                e.preventDefault();
 
-               if(!email.endsWith("@citchennai.net")){
-                alert('Enter a valid email/gmail');
-                return;
-               }
+                const cleanEmail = email.trim().toLowerCase();
+                if(!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")){
+                 alert('Enter a valid email/gmail');
+                 return;
+                }
                else if(num.length>10 || num.length<10){
                alert("A valid phone number contains 10 digits");
                return;
@@ -148,11 +160,15 @@ function CreateEvent(){
                            }
                        ]);
 
-                   if (insertError) throw insertError;
+                   if (insertError) {
+                       console.error("Detailed Event Insert Error:", insertError);
+                       throw insertError;
+                   }
 
                    alert("Event Created Successfully!");
                    navigate('/organiserDashboard');
                } catch (err) {
+                   console.error("Error catch block:", err);
                    alert("Failed to create event: " + err.message);
                } finally {
                    setLoading(false);
