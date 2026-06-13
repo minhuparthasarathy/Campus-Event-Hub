@@ -1,0 +1,36 @@
+import {Routes,Route} from 'react-router-dom';
+import Home from "./pages/home";
+import Login from "./pages/login";
+import Signup from "./pages/signup";
+import OrganiserDashboard from "./pages/organiserDashboard";
+import StudentDashboard from "./pages/studentDashboard";
+import Navbar from "./components/navbar";
+import ForgotPassword from "./pages/forgot-password";
+import Studentform from "./pages/studentform";
+import Organiserform from "./pages/organiserform";
+
+
+function App(){
+return(
+    <>
+    <h1>Campus Connect Hub</h1>
+    <Navbar/>
+
+<Routes>
+  <Route path='/' element={<Home/>} />
+  <Route path='/login' element={<Login/>}/>
+  <Route path='/signup' element={<Signup/>}/>
+  <Route path='/organiserDashboard' element={<OrganiserDashboard/>}/>
+  <Route path='/studentDashboard' element={<StudentDashboard/>}/>
+  <Route path='/forgot-password' element={<ForgotPassword/>}/>
+  <Route path='/studentform' element={<Studentform/>}/>
+  <Route path='/organiserform' element={<Organiserform/>}/>
+
+
+</Routes>
+
+
+</>)
+}
+
+export default App;
