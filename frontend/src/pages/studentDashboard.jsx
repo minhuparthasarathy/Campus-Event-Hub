@@ -1,67 +1,265 @@
-import {useNavigate} from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { supabase } from '../supabaseClient';
+
 function StudentDashboard(){
-    const navigate=useNavigate();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const stateData = location.state || {};
+
+    const [userId, setUserId] = useState(stateData.userId || "");
+    const [email, setEmail] = useState(stateData.username || "");
+    const [name, setName] = useState("");
+    const [events, setEvents] = useState([]);
+    const [registeredEventIds, setRegisteredEventIds] = useState([]);
+    const [registrations, setRegistrations] = useState([]);
+    const [search, setSearch] = useState("");
+    const [selectedEvent, setSelectedEvent] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const fetchUserData = async () => {
+            let activeId = userId;
+            let activeEmail = email;
+
+            if (!activeId) {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    activeId = user.id;
+                    activeEmail = user.email;
+                    setUserId(user.id);
+                    setEmail(user.email);
+                } else {
+                    alert("Please log in to view dashboard");
+                    navigate('/login');
+                    return;
+                }
+            }
+
+            // Fetch profile name
+            const { data: profile } = await supabase
+                .from('profiles')
+                .select('name')
+                .eq('id', activeId)
+                .single();
+            if (profile) {
+                setName(profile.name);
+            }
+
+            fetchEvents();
+            fetchRegistrations(activeId);
+        };
+        fetchUserData();
+    }, [userId, navigate]);
+
+    const fetchEvents = async () => {
+        const { data, error } = await supabase
+            .from('events')
+            .select('*')
+            .order('date', { ascending: true });
+        if (!error && data) {
+            setEvents(data);
+        }
+        setLoading(false);
+    };
+
+    const fetchRegistrations = async (studentId) => {
+        const { data, error } = await supabase
+            .from('registrations')
+            .select('*, events(*)')
+            .eq('student_id', studentId);
+        if (!error && data) {
+            setRegistrations(data);
+            setRegisteredEventIds(data.map(r => r.event_id));
+        }
+    };
+
+    const loadRazorpayScript = () => {
+        return new Promise((resolve) => {
+            if (window.Razorpay) {
+                resolve(true);
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
+    const handleRegister = async (event) => {
+        if (event.type === 'paid') {
+            const res = await loadRazorpayScript();
+            if (!res) {
+                alert("Failed to load Razorpay checkout script. Please try again.");
+                return;
+            }
+
+            const options = {
+                key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_dummykeyid",
+                amount: parseFloat(event.price) * 100, // paise
+                currency: "INR",
+                name: "Campus Event Hub",
+                description: `Register for ${event.title}`,
+                handler: async function (response) {
+                    const { error } = await supabase
+                        .from('registrations')
+                        .insert([
+                            {
+                                event_id: event.id,
+                                student_id: userId,
+                                payment_id: response.razorpay_payment_id,
+                                payment_status: 'completed'
+                            }
+                        ]);
+                    if (error) {
+                        alert("Failed to save registration: " + error.message);
+                    } else {
+                        alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
+                        fetchRegistrations(userId);
+                    }
+                },
+                prefill: {
+                    name: name,
+                    email: email
+                },
+                theme: {
+                    color: "#6c63ff"
+                }
+            };
+            const rzp = new window.Razorpay(options);
+            rzp.open();
+        } else {
+            // Free event registration
+            const { error } = await supabase
+                .from('registrations')
+                .insert([
+                    {
+                        event_id: event.id,
+                        student_id: userId,
+                        payment_status: 'completed'
+                    }
+                ]);
+            if (error) {
+                alert("Failed to register: " + error.message);
+            } else {
+                alert(`Registered successfully for ${event.title}!`);
+                fetchRegistrations(userId);
+            }
+        }
+    };
+
+    const handleWithdraw = async (eventId) => {
+        if (window.confirm("Are you sure you want to withdraw registration from this event?")) {
+            const { error } = await supabase
+                .from('registrations')
+                .delete()
+                .eq('event_id', eventId)
+                .eq('student_id', userId);
+            if (error) {
+                alert("Failed to withdraw: " + error.message);
+            } else {
+                alert("Withdrawn successfully!");
+                fetchRegistrations(userId);
+            }
+        }
+    };
+
+    const filteredEvents = events.filter(event => 
+        (event.title.toLowerCase().includes(search.toLowerCase()) || 
+         event.category.toLowerCase().includes(search.toLowerCase())) &&
+        !registeredEventIds.includes(event.id)
+    );
 
     return(
         <>
-        <h3>Welcome back user!</h3>
+        <h3>Welcome back, {name || 'User'}!</h3>
         <div className="search-bar">
-            <input type="text" placeholder="Search for courses..." />
+            <input 
+                type="text" 
+                placeholder="Search events by title or category..." 
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+            />
         </div>
         <div className="info">
-            <p>Events Registered : 3</p>
-            <p>Upcoming Events : 2</p>
+            <p>Events Registered : {registrations.length}</p>
+            <p>Available Events : {filteredEvents.length}</p>
         </div>
+
+        {selectedEvent && (
+            <div style={{
+                border: "2px solid #ccc",
+                padding: "20px",
+                margin: "20px 0",
+                backgroundColor: "#f9f9f9",
+                borderRadius: "8px"
+            }}>
+                <h2>Event Details</h2>
+                <h3>{selectedEvent.title}</h3>
+                {selectedEvent.banner_url && (
+                    <img src={selectedEvent.banner_url} alt="event banner" style={{maxWidth: "300px", height: "auto"}}/>
+                )}
+                <p><strong>Description:</strong> {selectedEvent.description}</p>
+                <p><strong>Category:</strong> {selectedEvent.category}</p>
+                <p><strong>Organiser:</strong> {selectedEvent.organiser_name}</p>
+                <p><strong>Date:</strong> {selectedEvent.date}</p>
+                <p><strong>Time:</strong> {selectedEvent.start_time} - {selectedEvent.end_time}</p>
+                <p><strong>Mode:</strong> {selectedEvent.mode}</p>
+                <p><strong>Venue:</strong> {selectedEvent.venue}</p>
+                <p><strong>Entry Type:</strong> {selectedEvent.type === 'paid' ? `Paid (Rs. ${selectedEvent.price})` : 'Free'}</p>
+                <p><strong>Certificate Available:</strong> {selectedEvent.certificate_available ? "Yes" : "No"}</p>
+                <p><strong>Clubs:</strong> {selectedEvent.clubs || "N/A"}</p>
+                <p><strong>Contact Email:</strong> {selectedEvent.contact_email}</p>
+                <button onClick={() => setSelectedEvent(null)}>Close Details</button>
+            </div>
+        )}
+
         <h1>Explore Events</h1>
-        <div className="Events">
-            <h3>AI workshop</h3>
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-            <button>Register now!</button>
-            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
-        <div className="Events">
-            <h3>UI/UX workshop</h3>
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-            <button>Register now!</button>
-            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
-        <div className="Events">
-            <h3>ML workshop</h3>
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-            <button>Register now!</button>
-            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
+        {loading ? (
+            <p>Loading events...</p>
+        ) : filteredEvents.length === 0 ? (
+            <p>No new events available to explore.</p>
+        ) : (
+            filteredEvents.map(event => (
+                <div key={event.id} className="Events" style={{border: "1px solid #ddd", padding: "15px", margin: "10px 0", borderRadius: "5px"}}>
+                    <h3>{event.title}</h3>
+                    <img 
+                        src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
+                        alt="event banner" 
+                        height="200" 
+                        width="200"
+                        style={{objectFit: "cover"}}
+                    />
+                    <p>{event.description}</p>
+                    <p><strong>Type:</strong> {event.type === 'paid' ? `Paid - Rs. ${event.price}` : 'Free'}</p>
+                    <button onClick={() => handleRegister(event)}>Register now!</button>
+                    <button onClick={() => setSelectedEvent(event)}>View Details</button>
+                </div>
+            ))
+        )}
 
         <h1>Registered Events</h1>
-        <div className="Events">
-            <h3>Gen AI workshop</h3>
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-            <button>Withdraw</button>
-            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
-        <div className="Events">
-            <h3>DBMS workshop</h3>
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-            <button>Withdraw</button>
-            <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
-        <div className="Events">
-            <h3>JS workshop</h3> 
-            <img src="https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg" alt="event img" height="200" width="200"/>
-            <p>Join our 24-hour Hackathon and collaborate with innovators to build creative tech solutions, showcase your skills, and win exciting prizes!</p>
-             <button>Withdraw</button>
-             <button onClick={()=>navigate("/eventDetailsforstudent")}>View Details</button>
-        </div>
-
-        <div className="Notifications">
-            <h1>Notifications</h1>
-            <h3>Gen AI workshop reminder</h3>
-        </div>
+        {registrations.length === 0 ? (
+            <p>You have not registered for any events yet.</p>
+        ) : (
+            registrations.map(reg => (
+                <div key={reg.id} className="Events" style={{border: "1px solid #ddd", padding: "15px", margin: "10px 0", borderRadius: "5px"}}>
+                    <h3>{reg.events?.title}</h3>
+                    <img 
+                        src={reg.events?.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
+                        alt="event banner" 
+                        height="200" 
+                        width="200"
+                        style={{objectFit: "cover"}}
+                    />
+                    <p>{reg.events?.description}</p>
+                    <button onClick={() => handleWithdraw(reg.event_id)}>Withdraw</button>
+                    <button onClick={() => setSelectedEvent(reg.events)}>View Details</button>
+                </div>
+            ))
+        )}
         </>
     )
 }

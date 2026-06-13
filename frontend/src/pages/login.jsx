@@ -1,6 +1,7 @@
 import {Link} from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import {useState} from 'react';
+import { supabase } from '../supabaseClient';
 
 
 function Login(){
@@ -8,9 +9,10 @@ function Login(){
     const [email, setEmail]= useState("");
     const [password, setPassword]= useState("");
     const [showpass,setShowpass]=useState(false);
+    const [loading, setLoading]=useState(false);
 
 
-    const handleLogin = () => {
+    const handleLogin = async () => {
         
         if(password==="" && email===""){
             alert("Enter both Email and password to proceed");
@@ -29,12 +31,41 @@ function Login(){
             return;
         }
         
-        alert('You are logged in!');
-        navigate('/studentDashboard',{
-            state:{
-                username:email
-            }
+        setLoading(true);
+        const { data, error } = await supabase.auth.signInWithPassword({
+            email,
+            password
         });
+
+        if (error) {
+            alert(error.message);
+            setLoading(false);
+            return;
+        }
+
+        if (data.user) {
+            // Fetch user role from profiles
+            const { data: profile, error: profileError } = await supabase
+                .from('profiles')
+                .select('role')
+                .eq('id', data.user.id)
+                .single();
+
+            if (profileError || !profile) {
+                alert("Error fetching profile role. Redirecting to signup onboarding.");
+                setLoading(false);
+                return;
+            }
+
+            alert('You are logged in!');
+            navigate(profile.role === 'student' ? '/studentDashboard' : '/organiserDashboard', {
+                state: {
+                    userId: data.user.id,
+                    username: email
+                }
+            });
+        }
+        setLoading(false);
     }
          
     return(
@@ -48,7 +79,9 @@ function Login(){
                 <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
                 <h5>Forgot Password? <Link to="/forgot-password">click here </Link></h5>
                 <br/>
-                <button onClick={handleLogin}>Login</button>
+                <button disabled={loading} onClick={handleLogin}>
+                    {loading ? "Logging in..." : "Login"}
+                </button>
         </>
     )
 }
