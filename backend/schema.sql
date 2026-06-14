@@ -132,8 +132,27 @@ create policy "Allow students to register for events" on public.registrations
 
 create policy "Allow students to delete their registrations" on public.registrations 
   for delete using (auth.uid() = student_id);
+  create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+  insert into public.profiles (id, name, email, role)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    new.email,
+    coalesce(new.raw_user_meta_data->>'role', 'student')
+  )
+  on conflict (id) do nothing; -- Prevents signup failures if a profile already exists
+  return new;
+end;
+$$ language plpgsql security definer;
+create policy "Allow users to insert their own profile" on public.profiles 
+  for insert with check (auth.uid() = id);
 
--- 6. Trigger to automatically create profile row on signup
+create policy "Allow users to update their own profile" on public.profiles 
+  for update using (auth.uid() = id);
+
+- Create or replace the trigger function
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
@@ -148,6 +167,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
+-- Bind the trigger function to the auth.users table
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
