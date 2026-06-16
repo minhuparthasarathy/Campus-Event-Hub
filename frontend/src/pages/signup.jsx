@@ -76,14 +76,8 @@ function Signup(){
     }
 
     if (data.user) {
-        alert("An account was created successfully! Welcome to Campus connect hub!");
-        navigate(userRole === "student" ? "/studentform" : "/organiserform", {
-            state: {
-                userId: data.user.id,
-                email: cleanEmail,
-                name: name
-            }
-        });
+        alert("Verification email sent! Please verify your email before logging in. Check your inbox for the verification link.");
+        navigate('/login');
     }
     setLoading(false);
     }

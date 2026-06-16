@@ -25,6 +25,13 @@ function Organiserform(){
             const checkSession = async () => {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
+                    // Check if email is verified
+                    if (!user.email_confirmed_at) {
+                        alert("Please verify your email before completing your profile. Check your inbox for the verification link.");
+                        navigate('/login');
+                        return;
+                    }
+
                     setUserId(user.id);
                     setEmail(user.email);
                     const { data: profile } = await supabase

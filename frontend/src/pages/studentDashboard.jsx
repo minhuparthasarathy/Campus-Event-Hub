@@ -25,6 +25,13 @@ function StudentDashboard(){
             if (!activeId) {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
+                    // Check if email is verified
+                    if (!user.email_confirmed_at) {
+                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        navigate('/login');
+                        return;
+                    }
+
                     activeId = user.id;
                     activeEmail = user.email;
                     setUserId(user.id);
@@ -74,10 +81,13 @@ function StudentDashboard(){
     const fetchEvents = async () => {
         const { data, error } = await supabase
             .from('events')
-            .select('*')
+            .select('*, registrations(id)')
             .order('date', { ascending: true });
         if (!error && data) {
-            setEvents(data);
+            setEvents(data.map((event) => ({
+                ...event,
+                current_registrations: Array.isArray(event.registrations) ? event.registrations.length : 0
+            })));
         }
         setLoading(false);
     };
@@ -91,6 +101,76 @@ function StudentDashboard(){
             setRegistrations(data);
             setRegisteredEventIds(data.map(r => r.event_id));
         }
+    };
+
+    const logRegistrationAudit = async ({ eventId, action, details = {} }) => {
+        if (!userId || !eventId) {
+            return;
+        }
+
+        try {
+            const { error } = await supabase
+                .from('registration_audit')
+                .insert([
+                    {
+                        event_id: eventId,
+                        student_id: userId,
+                        action,
+                        details
+                    }
+                ]);
+
+            if (error) {
+                console.error('Failed to write registration audit record:', error.message);
+            }
+        } catch (err) {
+            console.error('Unexpected audit logging failure:', err);
+        }
+    };
+
+    const isDeadlinePassed = (event) => {
+        if (!event?.registration_deadline) return false;
+        return new Date() > new Date(event.registration_deadline);
+    };
+
+    const getEventRegistrationCount = (event) => {
+        if (!event) return 0;
+        if (typeof event.current_registrations === 'number') return event.current_registrations;
+        if (Array.isArray(event.registrations)) return event.registrations.length;
+        return 0;
+    };
+
+    const isEventFull = (event) => {
+        if (!event) return false;
+        return getEventRegistrationCount(event) >= event.max_participants;
+    };
+
+    const seatsRemaining = (event) => {
+        if (!event) return 0;
+        return Math.max(0, (event.max_participants || 0) - getEventRegistrationCount(event));
+    };
+
+    const getRegistrationBlockReason = (event) => {
+        if (!event) return null;
+        if (isDeadlinePassed(event)) return 'DEADLINE';
+        if (isEventFull(event)) return 'CAPACITY';
+        return null;
+    };
+
+    const logRegistrationBlock = async (event, reason) => {
+        const action = reason === 'DEADLINE'
+            ? 'REGISTRATION_BLOCKED_DEADLINE'
+            : 'REGISTRATION_BLOCKED_CAPACITY';
+
+        await logRegistrationAudit({
+            eventId: event.id,
+            action,
+            details: {
+                blocked_reason: reason,
+                max_participants: event.max_participants,
+                current_registrations: getEventRegistrationCount(event)
+            }
+        });
     };
 
     const loadRazorpayScript = () => {
@@ -108,12 +188,33 @@ function StudentDashboard(){
     };
 
     const handleRegister = async (event) => {
+        const reason = getRegistrationBlockReason(event);
+        if (reason) {
+            await logRegistrationBlock(event, reason);
+            if (reason === 'DEADLINE') {
+                alert('Registration deadline has passed.');
+            } else {
+                alert('Event is full.');
+            }
+            return;
+        }
+
         if (event.type === 'paid') {
             const res = await loadRazorpayScript();
             if (!res) {
                 alert("Failed to load Razorpay checkout script. Please try again.");
                 return;
             }
+
+            await logRegistrationAudit({
+                eventId: event.id,
+                action: 'PAYMENT_INITIATED',
+                details: {
+                    amount: event.price,
+                    currency: 'INR',
+                    type: event.type
+                }
+            });
 
             const options = {
                 key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_dummykeyid",
@@ -133,8 +234,25 @@ function StudentDashboard(){
                             }
                         ]);
                     if (error) {
+                        await logRegistrationAudit({
+                            eventId: event.id,
+                            action: 'PAYMENT_FAILED',
+                            details: {
+                                error: error.message,
+                                payment_id: response.razorpay_payment_id,
+                                amount: event.price
+                            }
+                        });
                         alert("Failed to save registration: " + error.message);
                     } else {
+                        await logRegistrationAudit({
+                            eventId: event.id,
+                            action: 'PAYMENT_COMPLETED',
+                            details: {
+                                payment_id: response.razorpay_payment_id,
+                                amount: event.price
+                            }
+                        });
                         alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
                         fetchRegistrations(userId);
                     }
@@ -161,8 +279,23 @@ function StudentDashboard(){
                     }
                 ]);
             if (error) {
+                await logRegistrationAudit({
+                    eventId: event.id,
+                    action: 'REGISTRATION_FAILED',
+                    details: {
+                        error: error.message,
+                        type: event.type
+                    }
+                });
                 alert("Failed to register: " + error.message);
             } else {
+                await logRegistrationAudit({
+                    eventId: event.id,
+                    action: 'REGISTERED',
+                    details: {
+                        payment_status: 'completed'
+                    }
+                });
                 alert(`Registered successfully for ${event.title}!`);
                 fetchRegistrations(userId);
             }
@@ -179,6 +312,11 @@ function StudentDashboard(){
             if (error) {
                 alert("Failed to withdraw: " + error.message);
             } else {
+                await logRegistrationAudit({
+                    eventId,
+                    action: 'WITHDRAWN',
+                    details: {}
+                });
                 alert("Withdrawn successfully!");
                 fetchRegistrations(userId);
             }
@@ -228,6 +366,9 @@ function StudentDashboard(){
                 <p><strong>Mode:</strong> {selectedEvent.mode}</p>
                 <p><strong>Venue:</strong> {selectedEvent.venue}</p>
                 <p><strong>Entry Type:</strong> {selectedEvent.type === 'paid' ? `Paid (Rs. ${selectedEvent.price})` : 'Free'}</p>
+                <p><strong>Seats remaining:</strong> {seatsRemaining(selectedEvent)}</p>
+                {isDeadlinePassed(selectedEvent) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
+                {isEventFull(selectedEvent) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
                 <p><strong>Certificate Available:</strong> {selectedEvent.certificate_available ? "Yes" : "No"}</p>
                 <p><strong>Clubs:</strong> {selectedEvent.clubs || "N/A"}</p>
                 <p><strong>Contact Email:</strong> {selectedEvent.contact_email}</p>
@@ -253,7 +394,15 @@ function StudentDashboard(){
                     />
                     <p>{event.description}</p>
                     <p><strong>Type:</strong> {event.type === 'paid' ? `Paid - Rs. ${event.price}` : 'Free'}</p>
-                    <button onClick={() => handleRegister(event)}>Register now!</button>
+                    <p><strong>Seats remaining:</strong> {seatsRemaining(event)}</p>
+                    {isDeadlinePassed(event) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
+                    {isEventFull(event) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
+                    <button
+                        onClick={() => handleRegister(event)}
+                        disabled={Boolean(getRegistrationBlockReason(event))}
+                    >
+                        Register now!
+                    </button>
                     <button onClick={() => setSelectedEvent(event)}>View Details</button>
                 </div>
             ))

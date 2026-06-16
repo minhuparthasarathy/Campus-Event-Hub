@@ -45,6 +45,14 @@ function Login(){
         }
 
         if (data.user) {
+            // Check if email is verified
+            if (!data.user.email_confirmed_at) {
+                await supabase.auth.signOut();
+                alert("Please verify your email before logging in. Check your inbox for the verification link.");
+                setLoading(false);
+                return;
+            }
+
             // Fetch user role from profiles
             const { data: profile, error: profileError } = await supabase
                 .from('profiles')
@@ -56,6 +64,47 @@ function Login(){
                 alert("Error fetching profile role. Redirecting to signup onboarding.");
                 setLoading(false);
                 return;
+            }
+
+            // Check if onboarding is completed by checking role-specific profile tables
+            if (profile.role === 'student') {
+                const { data: studentProfile } = await supabase
+                    .from('student_profiles')
+                    .select('profile_id')
+                    .eq('profile_id', data.user.id)
+                    .maybeSingle();
+                
+                if (!studentProfile) {
+                    alert('You are logged in! Please complete your student profile.');
+                    navigate('/studentform', {
+                        state: {
+                            userId: data.user.id,
+                            email: cleanEmail,
+                            name: profile.name
+                        }
+                    });
+                    setLoading(false);
+                    return;
+                }
+            } else if (profile.role === 'organiser') {
+                const { data: organiserProfile } = await supabase
+                    .from('organiser_profiles')
+                    .select('profile_id')
+                    .eq('profile_id', data.user.id)
+                    .maybeSingle();
+                
+                if (!organiserProfile) {
+                    alert('You are logged in! Please complete your organiser profile.');
+                    navigate('/organiserform', {
+                        state: {
+                            userId: data.user.id,
+                            email: cleanEmail,
+                            name: profile.name
+                        }
+                    });
+                    setLoading(false);
+                    return;
+                }
             }
 
             alert('You are logged in!');

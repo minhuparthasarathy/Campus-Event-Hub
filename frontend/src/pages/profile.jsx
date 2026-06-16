@@ -18,6 +18,13 @@ function Profile(){
                     return;
                 }
 
+                // Check if email is verified
+                if (!user.email_confirmed_at) {
+                    alert("Please verify your email before accessing your profile. Check your inbox for the verification link.");
+                    navigate('/login');
+                    return;
+                }
+
                 // Fetch general profile
                 const { data: profileObj, error: profileErr } = await supabase
                     .from('profiles')

@@ -25,6 +25,13 @@ function OrganiserDashboard(){
             if (!activeId) {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
+                    // Check if email is verified
+                    if (!user.email_confirmed_at) {
+                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        navigate('/login');
+                        return;
+                    }
+
                     activeId = user.id;
                     setUserId(user.id);
                     activeEmail = user.email || "";
@@ -37,6 +44,13 @@ function OrganiserDashboard(){
             } else {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
+                    // Check if email is verified when accessing via state
+                    if (!user.email_confirmed_at) {
+                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        navigate('/login');
+                        return;
+                    }
+
                     activeEmail = user.email || "";
                     activeName = user.user_metadata?.name || "";
                 }
