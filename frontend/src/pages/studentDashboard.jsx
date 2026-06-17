@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 
@@ -16,6 +16,58 @@ function StudentDashboard(){
     const [search, setSearch] = useState("");
     const [selectedEvent, setSelectedEvent] = useState(null);
     const [loading, setLoading] = useState(true);
+
+    const fetchEvents = useCallback(async () => {
+        const { data, error } = await supabase
+            .from('events')
+            .select('*')
+            .order('date', { ascending: true });
+        if (!error && data) {
+            setEvents(data);
+            if (selectedEvent) {
+                const updatedSelected = data.find((event) => event.id === selectedEvent.id);
+                if (updatedSelected) setSelectedEvent(updatedSelected);
+            }
+        }
+        setLoading(false);
+    }, [selectedEvent]);
+
+    const fetchRegistrations = useCallback(async (studentId) => {
+        const { data, error } = await supabase
+            .from('registrations')
+            .select('*, events(*)')
+            .eq('student_id', studentId);
+        if (!error && data) {
+            setRegistrations(data);
+            setRegisteredEventIds(data.map(r => r.event_id));
+        }
+    }, []);
+
+    const refreshStudentData = async (studentId) => {
+        await Promise.all([fetchEvents(), fetchRegistrations(studentId)]);
+    };
+
+    const getEventRegistrationCount = (event) => {
+        if (!event) return 0;
+        return typeof event.current_registrations === 'number' ? event.current_registrations : 0;
+    };
+
+    const isEventFull = (event) => {
+        if (!event) return false;
+        return getEventRegistrationCount(event) >= event.max_participants;
+    };
+
+    const seatsRemaining = (event) => {
+        if (!event) return 0;
+        return Math.max(0, (event.max_participants || 0) - getEventRegistrationCount(event));
+    };
+
+    const getRegistrationBlockReason = (event) => {
+        if (!event) return null;
+        if (isDeadlinePassed(event)) return 'DEADLINE';
+        if (isEventFull(event)) return 'CAPACITY';
+        return null;
+    };
 
     useEffect(() => {
         const fetchUserData = async () => {
@@ -76,32 +128,7 @@ function StudentDashboard(){
             fetchRegistrations(activeId);
         };
         fetchUserData();
-    }, [userId, navigate]);
-
-    const fetchEvents = async () => {
-        const { data, error } = await supabase
-            .from('events')
-            .select('*, registrations(id)')
-            .order('date', { ascending: true });
-        if (!error && data) {
-            setEvents(data.map((event) => ({
-                ...event,
-                current_registrations: Array.isArray(event.registrations) ? event.registrations.length : 0
-            })));
-        }
-        setLoading(false);
-    };
-
-    const fetchRegistrations = async (studentId) => {
-        const { data, error } = await supabase
-            .from('registrations')
-            .select('*, events(*)')
-            .eq('student_id', studentId);
-        if (!error && data) {
-            setRegistrations(data);
-            setRegisteredEventIds(data.map(r => r.event_id));
-        }
-    };
+    }, [userId, email, navigate, fetchEvents, fetchRegistrations]);
 
     const logRegistrationAudit = async ({ eventId, action, details = {} }) => {
         if (!userId || !eventId) {
@@ -131,30 +158,6 @@ function StudentDashboard(){
     const isDeadlinePassed = (event) => {
         if (!event?.registration_deadline) return false;
         return new Date() > new Date(event.registration_deadline);
-    };
-
-    const getEventRegistrationCount = (event) => {
-        if (!event) return 0;
-        if (typeof event.current_registrations === 'number') return event.current_registrations;
-        if (Array.isArray(event.registrations)) return event.registrations.length;
-        return 0;
-    };
-
-    const isEventFull = (event) => {
-        if (!event) return false;
-        return getEventRegistrationCount(event) >= event.max_participants;
-    };
-
-    const seatsRemaining = (event) => {
-        if (!event) return 0;
-        return Math.max(0, (event.max_participants || 0) - getEventRegistrationCount(event));
-    };
-
-    const getRegistrationBlockReason = (event) => {
-        if (!event) return null;
-        if (isDeadlinePassed(event)) return 'DEADLINE';
-        if (isEventFull(event)) return 'CAPACITY';
-        return null;
     };
 
     const logRegistrationBlock = async (event, reason) => {
@@ -254,7 +257,7 @@ function StudentDashboard(){
                             }
                         });
                         alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
-                        fetchRegistrations(userId);
+                        await refreshStudentData(userId);
                     }
                 },
                 prefill: {
@@ -297,7 +300,7 @@ function StudentDashboard(){
                     }
                 });
                 alert(`Registered successfully for ${event.title}!`);
-                fetchRegistrations(userId);
+                await refreshStudentData(userId);
             }
         }
     };
@@ -318,7 +321,7 @@ function StudentDashboard(){
                     details: {}
                 });
                 alert("Withdrawn successfully!");
-                fetchRegistrations(userId);
+                await refreshStudentData(userId);
             }
         }
     };

@@ -94,36 +94,22 @@ function OrganiserDashboard(){
             if (eventData) {
                 setEvents(eventData);
 
-                // 2. Fetch registrations for all these events to compute statistics
-                const eventIds = eventData.map(e => e.id);
-                if (eventIds.length > 0) {
-                    const { data: regData, error: regError } = await supabase
-                        .from('registrations')
-                        .select('*, events(*)')
-                        .in('event_id', eventIds);
+                const totalParticipants = eventData.reduce((sum, event) => {
+                    return sum + (parseInt(event.current_registrations, 10) || 0);
+                }, 0);
 
-                    if (regError) throw regError;
-
-                    if (regData) {
-                        const totalParticipants = regData.length;
-                        
-                        // Calculate revenue: sum of event price for all registrations of paid events
-                        const totalRevenue = regData.reduce((acc, curr) => {
-                            if (curr.events?.type === 'paid') {
-                                return acc + (parseFloat(curr.events.price) || 0);
-                            }
-                            return acc;
-                        }, 0);
-
-                        setStats({
-                            totalEvents: eventData.length,
-                            totalParticipants,
-                            totalRevenue
-                        });
+                const totalRevenue = eventData.reduce((sum, event) => {
+                    if (event.type === 'paid') {
+                        return sum + ((parseFloat(event.price) || 0) * (parseInt(event.current_registrations, 10) || 0));
                     }
-                } else {
-                    setStats({ totalEvents: 0, totalParticipants: 0, totalRevenue: 0 });
-                }
+                    return sum;
+                }, 0);
+
+                setStats({
+                    totalEvents: eventData.length,
+                    totalParticipants,
+                    totalRevenue
+                });
             }
         } catch (err) {
             console.error("Error loading dashboard statistics:", err.message);

@@ -88,6 +88,24 @@ create table if not exists public.events (
     created_at timestamptz default now()
 );
 
+alter table public.events
+    add column if not exists current_registrations integer not null default 0;
+
+alter table public.events
+    alter column current_registrations set default 0;
+
+update public.events
+set current_registrations = coalesce(sub.registration_count, 0)
+from (
+    select event_id, count(*) as registration_count
+    from public.registrations
+    group by event_id
+) as sub
+where public.events.id = sub.event_id;
+
+alter table public.events
+    add constraint if not exists events_current_registrations_nonnegative check (current_registrations >= 0);
+
 -- =====================================================
 -- 5. REGISTRATIONS TABLE
 -- =====================================================
@@ -117,7 +135,6 @@ security definer
 as $$
 declare
     evt public.events%rowtype;
-    registration_count integer;
     audit_details jsonb;
 begin
     select * into evt
@@ -141,15 +158,11 @@ begin
         raise exception 'Registration deadline has passed.';
     end if;
 
-    select count(*) into registration_count
-    from public.registrations
-    where event_id = new.event_id;
-
-    if registration_count >= evt.max_participants then
+    if evt.current_registrations >= evt.max_participants then
         audit_details := jsonb_build_object(
             'blocked_reason', 'CAPACITY',
             'max_participants', evt.max_participants,
-            'current_registrations', registration_count,
+            'current_registrations', evt.current_registrations,
             'attempted_at', now()
         );
 
@@ -166,6 +179,44 @@ $$;
 create trigger enforce_registration_capacity_deadline
 before insert on public.registrations
 for each row execute function public.check_registration_capacity_deadline();
+
+create or replace function public.maintain_event_registration_count()
+returns trigger
+language plpgsql
+security definer
+as $$
+begin
+    if (TG_OP = 'INSERT') then
+        update public.events
+        set current_registrations = current_registrations + 1
+        where id = new.event_id;
+
+    elsif (TG_OP = 'DELETE') then
+        update public.events
+        set current_registrations = greatest(current_registrations - 1, 0)
+        where id = old.event_id;
+
+    elsif (TG_OP = 'UPDATE') then
+        if old.event_id is distinct from new.event_id then
+            update public.events
+            set current_registrations = greatest(current_registrations - 1, 0)
+            where id = old.event_id;
+
+            update public.events
+            set current_registrations = current_registrations + 1
+            where id = new.event_id;
+        end if;
+    end if;
+
+    return null;
+end;
+$$;
+
+drop trigger if exists maintain_event_registration_count on public.registrations;
+
+create trigger maintain_event_registration_count
+after insert or delete or update of event_id on public.registrations
+for each row execute function public.maintain_event_registration_count();
 
 -- =====================================================
 -- 6. REGISTRATION AUDIT TABLE

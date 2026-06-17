@@ -12,7 +12,6 @@ function EventDetailsfororganiser(){
 
     const [event, setEvent] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [regCount, setRegCount] = useState(0);
 
     useEffect(() => {
         if (!eventId) {
@@ -23,7 +22,6 @@ function EventDetailsfororganiser(){
 
         const fetchEventDetails = async () => {
             try {
-                // Fetch event
                 const { data: eventData, error: eventError } = await supabase
                     .from('events')
                     .select('*')
@@ -35,16 +33,6 @@ function EventDetailsfororganiser(){
                 }
 
                 setEvent(eventData);
-
-                // Fetch registration count
-                const { count, error: regError } = await supabase
-                    .from('registrations')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('event_id', eventId);
-
-                if (regError) throw regError;
-                setRegCount(count || 0);
-
             } catch (err) {
                 alert("Error loading event: " + err.message);
                 navigate('/organiserDashboard');
@@ -87,7 +75,7 @@ function EventDetailsfororganiser(){
         return <p>Event not found.</p>;
     }
 
-    const seatsLeft = Math.max(0, event.max_participants - regCount);
+    const seatsLeft = Math.max(0, event.max_participants - (parseInt(event.current_registrations, 10) || 0));
 
     return(
         <>
@@ -117,7 +105,7 @@ function EventDetailsfororganiser(){
             )}
 
             <h3>Registration Stats</h3>
-            <p><strong>Total Registrations:</strong> {regCount}</p>
+            <p><strong>Total Registrations:</strong> {parseInt(event.current_registrations, 10) || 0}</p>
             <p><strong>Max Limit:</strong> {event.max_participants}</p>
             <p><strong>Seats Left:</strong> {seatsLeft}</p>
             <br/>
