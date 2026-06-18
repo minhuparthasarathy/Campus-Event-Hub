@@ -1,11 +1,4 @@
-sql
--- =====================================================
 -- Campus Event Hub Database Schema
--- =====================================================
-
--- =====================================================
--- 1. PROFILES TABLE
--- =====================================================
 
 create table if not exists public.profiles (
     id uuid references auth.users(id) on delete cascade primary key,
@@ -16,9 +9,7 @@ create table if not exists public.profiles (
     created_at timestamptz default now()
 );
 
--- =====================================================
 -- 2. STUDENT PROFILES
--- =====================================================
 
 create table if not exists public.student_profiles (
     profile_id uuid references public.profiles(id) on delete cascade primary key,
@@ -33,9 +24,7 @@ create table if not exists public.student_profiles (
     portfolio_url text
 );
 
--- =====================================================
 -- 3. ORGANISER PROFILES
--- =====================================================
 
 create table if not exists public.organiser_profiles (
     profile_id uuid references public.profiles(id) on delete cascade primary key,
@@ -44,9 +33,7 @@ create table if not exists public.organiser_profiles (
     organiser_number text unique
 );
 
--- =====================================================
 -- 4. EVENTS TABLE
--- =====================================================
 
 create table if not exists public.events (
     id uuid primary key default gen_random_uuid(),
@@ -106,9 +93,7 @@ where public.events.id = sub.event_id;
 alter table public.events
     add constraint if not exists events_current_registrations_nonnegative check (current_registrations >= 0);
 
--- =====================================================
 -- 5. REGISTRATIONS TABLE
--- =====================================================
 
 create table if not exists public.registrations (
     id uuid primary key default gen_random_uuid(),
@@ -218,9 +203,7 @@ create trigger maintain_event_registration_count
 after insert or delete or update of event_id on public.registrations
 for each row execute function public.maintain_event_registration_count();
 
--- =====================================================
 -- 6. REGISTRATION AUDIT TABLE
--- =====================================================
 
 create table if not exists public.registration_audit (
     id uuid primary key default gen_random_uuid(),
@@ -231,9 +214,7 @@ create table if not exists public.registration_audit (
     created_at timestamptz default now()
 );
 
--- =====================================================
 -- ENABLE RLS
--- =====================================================
 
 alter table public.profiles enable row level security;
 alter table public.student_profiles enable row level security;
@@ -241,9 +222,7 @@ alter table public.organiser_profiles enable row level security;
 alter table public.events enable row level security;
 alter table public.registrations enable row level security;
 
--- =====================================================
 -- PROFILES POLICIES
--- =====================================================
 
 create policy "Allow public read of profiles"
 on public.profiles
@@ -260,9 +239,7 @@ on public.profiles
 for update
 using (auth.uid() = id);
 
--- =====================================================
 -- STUDENT PROFILE POLICIES
--- =====================================================
 
 create policy "Allow public read of student profiles"
 on public.student_profiles
@@ -274,9 +251,7 @@ on public.student_profiles
 for all
 using (auth.uid() = profile_id);
 
--- =====================================================
 -- ORGANISER PROFILE POLICIES
--- =====================================================
 
 create policy "Allow public read of organiser profiles"
 on public.organiser_profiles
@@ -288,9 +263,7 @@ on public.organiser_profiles
 for all
 using (auth.uid() = profile_id);
 
--- =====================================================
 -- EVENT POLICIES
--- =====================================================
 
 create policy "Allow public read of events"
 on public.events
@@ -318,9 +291,7 @@ on public.events
 for delete
 using (auth.uid() = organiser_id);
 
--- =====================================================
 -- REGISTRATION POLICIES
--- =====================================================
 
 create policy "Allow students to view their own registrations"
 on public.registrations
@@ -353,9 +324,7 @@ on public.registrations
 for delete
 using (auth.uid() = student_id);
 
--- =====================================================
 -- REGISTRATION AUDIT POLICIES
--- =====================================================
 
 create policy "Allow students to insert their own audit records"
 on public.registration_audit
@@ -374,9 +343,7 @@ using (auth.uid() = student_id
     )
 );
 
--- =====================================================
 -- AUTO PROFILE CREATION TRIGGER
--- =====================================================
 
 create or replace function public.handle_new_user()
 returns trigger
