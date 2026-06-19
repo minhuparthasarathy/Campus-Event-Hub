@@ -24,13 +24,18 @@ function StudentDashboard(){
             .order('date', { ascending: true });
         if (!error && data) {
             setEvents(data);
-            if (selectedEvent) {
-                const updatedSelected = data.find((event) => event.id === selectedEvent.id);
-                if (updatedSelected) setSelectedEvent(updatedSelected);
-            }
         }
         setLoading(false);
-    }, [selectedEvent]);
+    }, []);
+
+    useEffect(() => {
+        if (selectedEvent) {
+            const updatedSelected = events.find((event) => event.id === selectedEvent.id);
+            if (updatedSelected && updatedSelected !== selectedEvent) {
+                setSelectedEvent(updatedSelected);
+            }
+        }
+    }, [events, selectedEvent]);
 
     const fetchRegistrations = useCallback(async (studentId) => {
         const { data, error } = await supabase
@@ -272,6 +277,11 @@ function StudentDashboard(){
             rzp.open();
         } else {
             // Free event registration
+            console.log("DEBUG handleRegister: userId state:", userId);
+            const { data: { user } } = await supabase.auth.getUser();
+            console.log("DEBUG handleRegister: authenticated user ID:", user ? user.id : 'null');
+            console.log("DEBUG handleRegister: authenticated user email:", user ? user.email : 'null');
+
             const { error } = await supabase
                 .from('registrations')
                 .insert([
