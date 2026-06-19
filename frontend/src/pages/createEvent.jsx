@@ -11,6 +11,7 @@ function CreateEvent(){
      const [etime,setEtime]=useState("");
      const [image,setImage]=useState(null);
      const [url,setUrl]=useState("");
+     const [hasOwnWebsite, setHasOwnWebsite] = useState(false);
 
      const [title, setTitle] = useState("");
      const [description, setDescription] = useState("");
@@ -110,10 +111,10 @@ function CreateEvent(){
                  alert("Enter valid Start and End time to the event");
                  return;
                }
-               else if (url && !url.startsWith("https://")) {
-                alert("URL must start with https://");
-                return;
-               }
+                else if (hasOwnWebsite && url && !url.startsWith("https://")) {
+                 alert("URL must start with https://");
+                 return;
+                }
                
                setLoading(true);
 
@@ -277,10 +278,42 @@ function CreateEvent(){
              </select>
              </label>
              <br/><br/>
-             <label><span>*</span>Event URL:
-             <input type="url" placeholder="Enter Event URL" value={url} required onChange={(e)=>setUrl(e.target.value)}/>
-             </label>
-             <br/><br/>
+              <div style={{ marginBottom: "15px" }}>
+                  <label>Do you have your own website for registration?</label>
+                  <button 
+                      type="button" 
+                      onClick={() => {
+                          const val = !hasOwnWebsite;
+                          setHasOwnWebsite(val);
+                          if (!val) setUrl("");
+                      }}
+                      style={{
+                          marginLeft: "10px",
+                          padding: "5px 15px",
+                          backgroundColor: hasOwnWebsite ? "#aa3bff" : "#ccc",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "4px",
+                          cursor: "pointer"
+                      }}
+                  >
+                      {hasOwnWebsite ? "Yes" : "No"}
+                  </button>
+              </div>
+              {hasOwnWebsite && (
+                  <>
+                  <label><span>*</span>Event URL:
+                  <input 
+                      type="url" 
+                      placeholder="Enter Event URL" 
+                      value={url} 
+                      required={hasOwnWebsite} 
+                      onChange={(e)=>setUrl(e.target.value)}
+                  />
+                  </label>
+                  <br/><br/>
+                  </>
+              )}
              <button type="submit" disabled={loading}>
                  {loading ? "Creating..." : "Submit"}
              </button>
