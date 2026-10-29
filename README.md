@@ -172,6 +172,7 @@ The database triggers help maintain authoritative registration counts and protec
 - **Minhu Parthasarathy**
 - **Kameshwar M**
 - **Kamalesh K**
+- **Aarthi PR**
 
 ## License
 
