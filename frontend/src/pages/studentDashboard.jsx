@@ -14,6 +14,9 @@ function StudentDashboard(){
     const [registeredEventIds, setRegisteredEventIds] = useState([]);
     const [registrations, setRegistrations] = useState([]);
     const [search, setSearch] = useState("");
+    const [pricingFilter, setPricingFilter] = useState('all');
+    const [formatFilter, setFormatFilter] = useState('all');
+    const [certificateFilter, setCertificateFilter] = useState('all');
     const [loading, setLoading] = useState(true);
 
     const fetchEvents = useCallback(async () => {
@@ -326,22 +329,82 @@ function StudentDashboard(){
         }
     };
 
-    const filteredEvents = events.filter(event => 
-        (event.title.toLowerCase().includes(search.toLowerCase()) || 
-         event.category.toLowerCase().includes(search.toLowerCase())) &&
-        !registeredEventIds.includes(event.id)
-    );
+    const filteredEvents = events.filter((event) => {
+        const searchTerm = search.trim().toLowerCase();
+        const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
+            || (event.category || '').toLowerCase().includes(searchTerm);
+        const isPaid = event.type === 'paid' && Number(event.price) > 0;
+        const matchesPricing = pricingFilter === 'all'
+            || (pricingFilter === 'paid' && isPaid)
+            || (pricingFilter === 'free' && !isPaid);
+        const mode = String(event.mode || '').toLowerCase();
+        const matchesFormat = formatFilter === 'all'
+            || mode === formatFilter
+            || (mode === 'hybrid' && formatFilter === 'online')
+            || (mode === 'hybrid' && formatFilter === 'offline');
+        const hasCertificate = Boolean(event.certificate_available);
+        const matchesCertificate = certificateFilter === 'all'
+            || (certificateFilter === 'provided' && hasCertificate)
+            || (certificateFilter === 'none' && !hasCertificate);
+
+        return matchesSearch
+            && matchesPricing
+            && matchesFormat
+            && matchesCertificate
+            && !registeredEventIds.includes(event.id);
+    });
+
+    const upcomingRegistrations = registrations
+        .filter((registration) => {
+            const event = registration.events;
+            if (!event?.date || registration.status === 'cancelled') return false;
+            const startsAt = new Date(`${event.date}T${event.start_time || '00:00:00'}`);
+            return startsAt >= new Date();
+        })
+        .sort((first, second) => first.events.date.localeCompare(second.events.date))
+        .slice(0, 3);
 
     return(
         <>
         <h3>Welcome back, {name || 'User'}!</h3>
         <div className="search-bar">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+            </svg>
             <input 
                 type="text" 
+                aria-label="Search events by title or category"
                 placeholder="Search events by title or category..." 
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
             />
+        </div>
+        <div className="event-filters" aria-label="Filter events">
+            <label>
+                Pricing
+                <select value={pricingFilter} onChange={(event) => setPricingFilter(event.target.value)}>
+                    <option value="all">All pricing</option>
+                    <option value="free">Free</option>
+                    <option value="paid">Paid</option>
+                </select>
+            </label>
+            <label>
+                Format
+                <select value={formatFilter} onChange={(event) => setFormatFilter(event.target.value)}>
+                    <option value="all">All formats</option>
+                    <option value="online">Online</option>
+                    <option value="offline">Offline</option>
+                </select>
+            </label>
+            <label>
+                Certificate
+                <select value={certificateFilter} onChange={(event) => setCertificateFilter(event.target.value)}>
+                    <option value="all">All certificates</option>
+                    <option value="provided">Certificate provided</option>
+                    <option value="none">No certificate</option>
+                </select>
+            </label>
         </div>
         <div className="info">
             <p>Events Registered : {registrations.length}</p>
@@ -389,6 +452,29 @@ function StudentDashboard(){
         )}
 
         <h1>Registered Events</h1>
+        {upcomingRegistrations.length > 0 && (
+            <section className="notification-list" aria-label="Upcoming registered events">
+                {upcomingRegistrations.map((registration) => (
+                    <div className="notification-banner notification-banner--success" role="status" key={`upcoming-${registration.id}`}>
+                        <p>
+                            <strong>
+                                <Link to={`/eventDetailsforstudent?id=${encodeURIComponent(registration.event_id)}`}>
+                                    Coming up: {registration.events.title}
+                                </Link>
+                            </strong>
+                        </p>
+                        <p>
+                            {new Date(`${registration.events.date}T00:00:00`).toLocaleDateString(undefined, {
+                                weekday: 'long',
+                                month: 'long',
+                                day: 'numeric'
+                            })}
+                            {registration.events.start_time ? ` at ${registration.events.start_time}` : ''}
+                        </p>
+                    </div>
+                ))}
+            </section>
+        )}
         {registrations.length === 0 ? (
             <p>You have not registered for any events yet.</p>
         ) : (

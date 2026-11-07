@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
 
 function Signup(){
     const navigate=useNavigate();
@@ -101,11 +102,11 @@ function Signup(){
                 <br/><br/>
                 <label>Password:</label>
                 <input type={showpass ? "text" : "password"} placeholder="Enter your password" onChange={(e)=>{setPassword(e.target.value)}}/>
-                <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
+                <PasswordVisibilityToggle isVisible={showpass} onToggle={() => setShowpass(!showpass)} />
                 <br/><br/>
                 <label>Confirm Password:</label>
                 <input type={showpass ? "text" : "password"} placeholder="Confirm your password" onChange={(e)=>{setConpassword(e.target.value)}}/>
-                <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
+                <PasswordVisibilityToggle isVisible={showpass} onToggle={() => setShowpass(!showpass)} />
                 <br/><br/>
                 <button type="button" disabled={loading} onClick={handleSignup}>
                     {loading ? "Creating..." : "Create an account"}

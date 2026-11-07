@@ -2,6 +2,7 @@ import {Link} from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import {useState} from 'react';
 import { supabase } from '../supabaseClient';
+import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
 
 
 function Login(){
@@ -126,7 +127,7 @@ function Login(){
                 <br/><br/>
                 <label>Password:</label>
                 <input type={showpass ? "text" : "password"}  placeholder="Enter your password"  onChange={(e)=>setPassword(e.target.value)} />
-                <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
+                <PasswordVisibilityToggle isVisible={showpass} onToggle={() => setShowpass(!showpass)} />
                 <h5>Forgot Password? <Link to="/forgot-password">click here </Link></h5>
                 <br/>
                 <button disabled={loading} onClick={handleLogin}>
