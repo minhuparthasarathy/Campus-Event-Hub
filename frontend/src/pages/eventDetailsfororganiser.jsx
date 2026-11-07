@@ -2,6 +2,14 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 
+const calculateEventRevenue = (event) => {
+    const registrationFee = Number(event.price) || 0;
+    if (String(event.type).toLowerCase() === 'free' || registrationFee <= 0) return null;
+
+    const participantsCount = parseInt(event.current_registrations, 10) || 0;
+    return participantsCount * registrationFee;
+};
+
 function EventDetailsfororganiser(){
     const navigate = useNavigate();
     const location = useLocation();
@@ -76,6 +84,7 @@ function EventDetailsfororganiser(){
     }
 
     const seatsLeft = Math.max(0, event.max_participants - (parseInt(event.current_registrations, 10) || 0));
+    const eventRevenue = calculateEventRevenue(event);
 
     return(
         <>
@@ -108,6 +117,12 @@ function EventDetailsfororganiser(){
             <p><strong>Total Registrations:</strong> {parseInt(event.current_registrations, 10) || 0}</p>
             <p><strong>Max Limit:</strong> {event.max_participants}</p>
             <p><strong>Seats Left:</strong> {seatsLeft}</p>
+            <p>
+                <strong>Revenue:</strong>{' '}
+                {eventRevenue === null
+                    ? 'Free Event (No revenue generated)'
+                    : `Rs. ${eventRevenue}`}
+            </p>
             <br/>
 
             <button onClick={HandleDelete} style={{marginRight: "10px", backgroundColor: "#ff4d4d", color: "#fff", border: "none", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Delete Event</button>

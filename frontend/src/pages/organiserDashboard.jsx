@@ -1,6 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+
+const calculateEventRevenue = (event) => {
+    const registrationFee = Number(event.price) || 0;
+    if (String(event.type).toLowerCase() === 'free' || registrationFee <= 0) return null;
+
+    const participantsCount = parseInt(event.current_registrations, 10) || 0;
+    return participantsCount * registrationFee;
+};
 
 function OrganiserDashboard(){
     const navigate = useNavigate();
@@ -11,10 +19,45 @@ function OrganiserDashboard(){
     const [events, setEvents] = useState([]);
     const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0, totalRevenue: 0 });
     const [loading, setLoading] = useState(true);
+    const notesStorageKey = `organiser-notes-${userId}`;
     
     // Participant view state
     const [activeEventParticipants, setActiveEventParticipants] = useState(null);
     const [activeEventTitle, setActiveEventTitle] = useState("");
+
+    const fetchEventsAndStats = useCallback(async (organiserId) => {
+        try {
+            const { data: eventData, error: eventError } = await supabase
+                .from('events')
+                .select('*')
+                .eq('organiser_id', organiserId)
+                .order('created_at', { ascending: false });
+
+            if (eventError) throw eventError;
+
+            if (eventData) {
+                setEvents(eventData);
+
+                const totalParticipants = eventData.reduce((sum, event) => {
+                    return sum + (parseInt(event.current_registrations, 10) || 0);
+                }, 0);
+
+                const totalRevenue = eventData.reduce((sum, event) => {
+                    return sum + (calculateEventRevenue(event) || 0);
+                }, 0);
+
+                setStats({
+                    totalEvents: eventData.length,
+                    totalParticipants,
+                    totalRevenue
+                });
+            }
+        } catch (err) {
+            console.error("Error loading dashboard statistics:", err.message);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
         const fetchOrganiserData = async () => {
@@ -78,45 +121,7 @@ function OrganiserDashboard(){
             fetchEventsAndStats(activeId);
         };
         fetchOrganiserData();
-    }, [userId, navigate]);
-
-    const fetchEventsAndStats = async (organiserId) => {
-        try {
-            // 1. Fetch events created by this organiser
-            const { data: eventData, error: eventError } = await supabase
-                .from('events')
-                .select('*')
-                .eq('organiser_id', organiserId)
-                .order('created_at', { ascending: false });
-
-            if (eventError) throw eventError;
-
-            if (eventData) {
-                setEvents(eventData);
-
-                const totalParticipants = eventData.reduce((sum, event) => {
-                    return sum + (parseInt(event.current_registrations, 10) || 0);
-                }, 0);
-
-                const totalRevenue = eventData.reduce((sum, event) => {
-                    if (event.type === 'paid') {
-                        return sum + ((parseFloat(event.price) || 0) * (parseInt(event.current_registrations, 10) || 0));
-                    }
-                    return sum;
-                }, 0);
-
-                setStats({
-                    totalEvents: eventData.length,
-                    totalParticipants,
-                    totalRevenue
-                });
-            }
-        } catch (err) {
-            console.error("Error loading dashboard statistics:", err.message);
-        } finally {
-            setLoading(false);
-        }
-    };
+    }, [userId, navigate, fetchEventsAndStats]);
 
     const handleViewParticipants = async (event) => {
         try {
@@ -201,6 +206,54 @@ function OrganiserDashboard(){
             <p>Total Revenue : Rs. {stats.totalRevenue}</p>
         </div>
 
+        <section className="organiser-notes">
+            <label htmlFor="organiser-notes">Organizer Notes</label>
+            <textarea
+                id="organiser-notes"
+                key={userId}
+                rows="4"
+                defaultValue={userId ? window.localStorage.getItem(notesStorageKey) || '' : ''}
+                onChange={(event) => {
+                    if (userId) {
+                        window.localStorage.setItem(notesStorageKey, event.target.value);
+                    }
+                }}
+                placeholder="Keep private planning notes for yourself..."
+            />
+            <small>Notes are saved in this browser for your account.</small>
+        </section>
+
+        <h1>My Events</h1>
+        {loading ? (
+            <p>Loading events...</p>
+        ) : events.length === 0 ? (
+            <p>You have not created any events yet. Click "Create an Event" to start!</p>
+        ) : (
+            <section className="notification-list" aria-label="Event capacity updates">
+                {events.map((event) => {
+                    const capacity = parseInt(event.max_participants, 10) || 0;
+                    const participants = parseInt(event.current_registrations, 10) || 0;
+                    const seatsAvailable = Math.max(0, capacity - participants);
+                    const isFull = capacity > 0 && seatsAvailable === 0;
+                    const isLow = capacity > 0 && seatsAvailable > 0
+                        && seatsAvailable <= Math.max(1, Math.ceil(capacity * 0.1));
+                    const tone = isFull ? 'success' : isLow || capacity === 0 ? 'critical' : 'warning';
+                    const message = isFull
+                        ? 'All seats are filled.'
+                        : capacity === 0
+                            ? 'Set an event capacity to track remaining seats.'
+                            : `${seatsAvailable} of ${capacity} seats remain unfilled.`;
+
+                    return (
+                        <div className={`notification-banner notification-banner--${tone}`} role="status" key={`capacity-${event.id}`}>
+                            <p><strong>{event.title}</strong></p>
+                            <p>{message}</p>
+                        </div>
+                    );
+                })}
+            </section>
+        )}
+
         {activeEventParticipants && (
             <div style={{border: "2px solid #6c63ff", padding: "20px", borderRadius: "8px", margin: "20px 0", backgroundColor: "#f5f6ff"}}>
                 <h3>Participants for: {activeEventTitle}</h3>
@@ -242,14 +295,12 @@ function OrganiserDashboard(){
             </div>
         )}
 
-        <h1>My Events</h1>
-        {loading ? (
-            <p>Loading events...</p>
-        ) : events.length === 0 ? (
-            <p>You have not created any events yet. Click "Create an Event" to start!</p>
-        ) : (
-            events.map(event => (
-                <div key={event.id} className="myevents" style={{border: "1px solid #ddd", padding: "15px", margin: "10px 0", borderRadius: "5px"}}>
+        {events.length > 0 && !loading && (
+            <div className="event-grid">
+                {events.map(event => {
+                    const eventRevenue = calculateEventRevenue(event);
+                    return (
+                <div key={event.id} className="myevents event-card">
                     <h3>{event.title}</h3>
                     <img 
                         src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
@@ -261,10 +312,18 @@ function OrganiserDashboard(){
                     <p>{event.description}</p>
                     <p><strong>Category:</strong> {event.category} | <strong>Mode:</strong> {event.mode}</p>
                     <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
+                    <p>
+                        <strong>Revenue:</strong>{' '}
+                        {eventRevenue === null
+                            ? 'Free Event (No revenue generated)'
+                            : `Rs. ${eventRevenue}`}
+                    </p>
                     <button onClick={() => handleViewParticipants(event)} style={{marginRight: "10px"}}>View Participants</button>
                     <button onClick={() => navigate(`/eventDetailsfororganiser?id=${event.id}`)}>View Details</button>
                 </div>
-            ))
+                    );
+                })}
+            </div>
         )}
         </>
     )

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
 
 function ResetPassword(){
     const [pass,setPass]=useState("");
@@ -39,12 +40,12 @@ function ResetPassword(){
         <h2>Reset Pasword</h2>
         <label><span>*</span>New Password:
         <input type={showpass ? "text" : "password"} placeholder="Enter your new password" required onChange={(e)=>setPass(e.target.value)}/>
-        <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
+        <PasswordVisibilityToggle isVisible={showpass} onToggle={() => setShowpass(!showpass)} />
         </label>
         <br/><br/>
         <label><span>*</span>Confirm Password:
         <input type={showpass ? "text" : "password"} placeholder="Confirm your new password" required onChange={(e)=>setCpass(e.target.value)}/>
-        <button type="button" onClick={()=>setShowpass(!showpass)}>{showpass ? "🙈" : "👁️"}</button>
+        <PasswordVisibilityToggle isVisible={showpass} onToggle={() => setShowpass(!showpass)} />
         </label>
         <br/><br/>
         <button disabled={loading} onClick={HandleSubmit}>
