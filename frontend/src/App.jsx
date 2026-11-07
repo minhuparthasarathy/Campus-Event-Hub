@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {Routes,Route} from 'react-router-dom';
 import Home from "./pages/home";
 import Login from "./pages/login";
@@ -19,10 +20,21 @@ import EditEvent from './pages/editEvent';
 
 
 function App(){
+const [isDarkMode, setIsDarkMode] = useState(() => {
+  const savedTheme = localStorage.getItem('campus-event-hub-theme');
+  return savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+});
+
+useEffect(() => {
+  const theme = isDarkMode ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('campus-event-hub-theme', theme);
+}, [isDarkMode]);
+
 return(
     <>
     <h1>Campus Connect Hub</h1>
-    <Navbar/>
+    <Navbar isDarkMode={isDarkMode} onToggleTheme={() => setIsDarkMode((darkMode) => !darkMode)}/>
 
 <Routes>
   <Route path='/' element={<Home/>} />
