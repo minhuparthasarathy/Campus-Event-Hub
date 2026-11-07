@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 
 function StudentDashboard(){
@@ -14,7 +14,6 @@ function StudentDashboard(){
     const [registeredEventIds, setRegisteredEventIds] = useState([]);
     const [registrations, setRegistrations] = useState([]);
     const [search, setSearch] = useState("");
-    const [selectedEvent, setSelectedEvent] = useState(null);
     const [loading, setLoading] = useState(true);
 
     const fetchEvents = useCallback(async () => {
@@ -27,15 +26,6 @@ function StudentDashboard(){
         }
         setLoading(false);
     }, []);
-
-    useEffect(() => {
-        if (selectedEvent) {
-            const updatedSelected = events.find((event) => event.id === selectedEvent.id);
-            if (updatedSelected && updatedSelected !== selectedEvent) {
-                setSelectedEvent(updatedSelected);
-            }
-        }
-    }, [events, selectedEvent]);
 
     const fetchRegistrations = useCallback(async (studentId) => {
         const { data, error } = await supabase
@@ -358,88 +348,79 @@ function StudentDashboard(){
             <p>Available Events : {filteredEvents.length}</p>
         </div>
 
-        {selectedEvent && (
-            <div style={{
-                border: "2px solid #ccc",
-                padding: "20px",
-                margin: "20px 0",
-                backgroundColor: "#f9f9f9",
-                borderRadius: "8px"
-            }}>
-                <h2>Event Details</h2>
-                <h3>{selectedEvent.title}</h3>
-                {selectedEvent.banner_url && (
-                    <img src={selectedEvent.banner_url} alt="event banner" style={{maxWidth: "300px", height: "auto"}}/>
-                )}
-                <p><strong>Description:</strong> {selectedEvent.description}</p>
-                <p><strong>Category:</strong> {selectedEvent.category}</p>
-                <p><strong>Organiser:</strong> {selectedEvent.organiser_name}</p>
-                <p><strong>Date:</strong> {selectedEvent.date}</p>
-                <p><strong>Time:</strong> {selectedEvent.start_time} - {selectedEvent.end_time}</p>
-                <p><strong>Mode:</strong> {selectedEvent.mode}</p>
-                <p><strong>Venue:</strong> {selectedEvent.venue}</p>
-                <p><strong>Entry Type:</strong> {selectedEvent.type === 'paid' ? `Paid (Rs. ${selectedEvent.price})` : 'Free'}</p>
-                <p><strong>Seats remaining:</strong> {seatsRemaining(selectedEvent)}</p>
-                {isDeadlinePassed(selectedEvent) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
-                {isEventFull(selectedEvent) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
-                <p><strong>Certificate Available:</strong> {selectedEvent.certificate_available ? "Yes" : "No"}</p>
-                <p><strong>Clubs:</strong> {selectedEvent.clubs || "N/A"}</p>
-                <p><strong>Contact Email:</strong> {selectedEvent.contact_email}</p>
-                <button onClick={() => setSelectedEvent(null)}>Close Details</button>
-            </div>
-        )}
-
         <h1>Explore Events</h1>
         {loading ? (
             <p>Loading events...</p>
         ) : filteredEvents.length === 0 ? (
             <p>No new events available to explore.</p>
         ) : (
-            filteredEvents.map(event => (
-                <div key={event.id} className="Events" style={{border: "1px solid #ddd", padding: "15px", margin: "10px 0", borderRadius: "5px"}}>
-                    <h3>{event.title}</h3>
-                    <img 
-                        src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
-                        alt="event banner" 
-                        height="200" 
-                        width="200"
-                        style={{objectFit: "cover"}}
-                    />
-                    <p>{event.description}</p>
-                    <p><strong>Type:</strong> {event.type === 'paid' ? `Paid - Rs. ${event.price}` : 'Free'}</p>
-                    <p><strong>Seats remaining:</strong> {seatsRemaining(event)}</p>
-                    {isDeadlinePassed(event) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
-                    {isEventFull(event) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
-                    <button
-                        onClick={() => handleRegister(event)}
-                        disabled={Boolean(getRegistrationBlockReason(event))}
-                    >
-                        Register now!
-                    </button>
-                    <button onClick={() => setSelectedEvent(event)}>View Details</button>
-                </div>
-            ))
+            <div className="event-grid">
+                {filteredEvents.map(event => (
+                    <div key={event.id} className="Events event-card">
+                        <h3>{event.title}</h3>
+                        <img
+                            src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"}
+                            alt="event banner"
+                            height="200"
+                            width="200"
+                        />
+                        <p>{event.description}</p>
+                        <p><strong>Type:</strong> {event.type === 'paid' ? `Paid - Rs. ${event.price}` : 'Free'}</p>
+                        <p><strong>Seats remaining:</strong> {seatsRemaining(event)}</p>
+                        {isDeadlinePassed(event) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
+                        {isEventFull(event) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
+                        <button
+                            onClick={() => handleRegister(event)}
+                            disabled={Boolean(getRegistrationBlockReason(event))}
+                        >
+                            Register now!
+                        </button>
+                        <Link
+                            className="event-details-link"
+                            to={`/eventDetailsforstudent?id=${encodeURIComponent(event.id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            View Details
+                        </Link>
+                    </div>
+                ))}
+            </div>
         )}
 
         <h1>Registered Events</h1>
         {registrations.length === 0 ? (
             <p>You have not registered for any events yet.</p>
         ) : (
-            registrations.map(reg => (
-                <div key={reg.id} className="Events" style={{border: "1px solid #ddd", padding: "15px", margin: "10px 0", borderRadius: "5px"}}>
-                    <h3>{reg.events?.title}</h3>
-                    <img 
-                        src={reg.events?.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
-                        alt="event banner" 
-                        height="200" 
-                        width="200"
-                        style={{objectFit: "cover"}}
-                    />
-                    <p>{reg.events?.description}</p>
-                    <button onClick={() => handleWithdraw(reg.event_id)}>Withdraw</button>
-                    <button onClick={() => setSelectedEvent(reg.events)}>View Details</button>
-                </div>
-            ))
+            <div className="event-grid">
+                {registrations.map(reg => (
+                    <div key={reg.id} className="Events event-card">
+                        <h3>{reg.events?.title || 'Event unavailable'}</h3>
+                        {reg.events && (
+                            <>
+                                <img
+                                    src={reg.events.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"}
+                                    alt="event banner"
+                                    height="200"
+                                    width="200"
+                                />
+                                <p>{reg.events.description}</p>
+                                <p><strong>Date:</strong> {reg.events.date}</p>
+                                <p><strong>Time:</strong> {reg.events.start_time} - {reg.events.end_time}</p>
+                            </>
+                        )}
+                        <button onClick={() => handleWithdraw(reg.event_id)}>Withdraw</button>
+                        <Link
+                            className="event-details-link"
+                            to={`/eventDetailsforstudent?id=${encodeURIComponent(reg.event_id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            View Details
+                        </Link>
+                    </div>
+                ))}
+            </div>
         )}
         </>
     )

@@ -91,7 +91,9 @@ function Profile(){
         <h3>Basic Info</h3>
         <button onClick={() => navigate("/editProfile")} style={{marginBottom: "10px"}}>Edit profile</button>
         <br/>
-        <img src="https://images.icon-icons.com/2483/PNG/512/user_icon_149851.png" alt="userimage" height="200" width="200"/>
+        {profile.role !== 'student' && (
+            <img src="https://images.icon-icons.com/2483/PNG/512/user_icon_149851.png" alt="userimage" height="200" width="200"/>
+        )}
         <p><strong>Username:</strong> {profile.name}</p>
         <p><strong>Email:</strong> {profile.email}</p>
         <p><strong>Phone:</strong> {profile.phone || "N/A"}</p>
