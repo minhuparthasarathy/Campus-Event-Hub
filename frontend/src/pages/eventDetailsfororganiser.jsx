@@ -1,14 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { Pencil } from 'lucide-react';
 import { supabase } from '../supabaseClient';
-
-const calculateEventRevenue = (event) => {
-    const registrationFee = Number(event.price) || 0;
-    if (String(event.type).toLowerCase() === 'free' || registrationFee <= 0) return null;
-
-    const participantsCount = parseInt(event.current_registrations, 10) || 0;
-    return participantsCount * registrationFee;
-};
+import { getEventImage } from '../utils/eventImages';
+import { formatEventRevenue } from '../utils/eventRevenue';
 
 function EventDetailsfororganiser(){
     const navigate = useNavigate();
@@ -84,8 +79,6 @@ function EventDetailsfororganiser(){
     }
 
     const seatsLeft = Math.max(0, event.max_participants - (parseInt(event.current_registrations, 10) || 0));
-    const eventRevenue = calculateEventRevenue(event);
-
     return(
         <>
             <h2>Event Details</h2>
@@ -105,28 +98,24 @@ function EventDetailsfororganiser(){
 
             <p><strong>About The Event:</strong> {event.description}</p>
 
-            {event.banner_url && (
-                <div>
-                    <p><strong>Event Banner:</strong></p>
-                    <img src={event.banner_url} alt="event banner" style={{maxWidth: "300px", height: "auto", borderRadius: "5px"}}/>
-                    <br/><br/>
-                </div>
-            )}
+            <div>
+                <p><strong>Event Banner:</strong></p>
+                <img src={getEventImage(event)} alt={`${event.title} banner`} style={{maxWidth: "300px", height: "auto", borderRadius: "5px"}}/>
+                <br/><br/>
+            </div>
 
             <h3>Registration Stats</h3>
             <p><strong>Total Registrations:</strong> {parseInt(event.current_registrations, 10) || 0}</p>
             <p><strong>Max Limit:</strong> {event.max_participants}</p>
             <p><strong>Seats Left:</strong> {seatsLeft}</p>
-            <p>
-                <strong>Revenue:</strong>{' '}
-                {eventRevenue === null
-                    ? 'Free Event (No revenue generated)'
-                    : `Rs. ${eventRevenue}`}
-            </p>
+            <p><strong>Revenue:</strong> {formatEventRevenue(event)}</p>
             <br/>
 
             <button onClick={HandleDelete} style={{marginRight: "10px", backgroundColor: "#ff4d4d", color: "#fff", border: "none", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Delete Event</button>
-            <button onClick={HandleEdit} style={{backgroundColor: "#4caf50", color: "#fff", border: "none", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Edit Event</button>
+            <button onClick={HandleEdit} className="button button-primary event-edit-button">
+                <Pencil aria-hidden="true" size={18} />
+                Edit Event
+            </button>
             <button onClick={() => navigate('/organiserDashboard')} style={{marginLeft: "10px", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Back to Dashboard</button>
         </>
     );

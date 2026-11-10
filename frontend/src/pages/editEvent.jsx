@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { getDefaultEventImage } from '../utils/eventImages';
 
 function EditEvent(){
     const navigate = useNavigate();
@@ -161,7 +163,9 @@ function EditEvent(){
         setSaving(true);
 
         try {
-            let bannerUrl = image;
+            const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar";
+            const eventMode = mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid";
+            let bannerUrl = image || getDefaultEventImage({ category: eventCategory, mode: eventMode });
             if (bannerFile) {
                 const compressed = await compressImage(bannerFile);
                 const fileName = `${Date.now()}-${compressed.name}`;
@@ -182,13 +186,13 @@ function EditEvent(){
                 .update({
                     title,
                     description,
-                    category: category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar",
+                    category: eventCategory,
                     organiser_name: organiserName,
                     clubs,
                     date,
                     start_time: stime,
                     end_time: etime,
-                    mode: mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid",
+                    mode: eventMode,
                     venue,
                     max_participants: parseInt(maxParticipants) || 0,
                     registration_deadline: new Date(deadline).toISOString(),
@@ -199,7 +203,9 @@ function EditEvent(){
                     price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
                     certificate_available: certificate === "1"
                 })
-                .eq('id', eventId);
+                .eq('id', eventId)
+                .select('id')
+                .single();
 
             if (updateError) throw updateError;
 
@@ -217,8 +223,17 @@ function EditEvent(){
     }
 
     return(
-        <>
-        <h2>Edit An Event</h2>
+        <div className="event-edit-backdrop">
+        <section className="event-edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-event-title">
+        <button
+            type="button"
+            className="event-modal-close"
+            onClick={() => navigate('/organiser-dashboard?tab=dashboard')}
+            aria-label="Close event editor"
+        >
+            <X aria-hidden="true" size={20} />
+        </button>
+        <h2 id="edit-event-title">Edit An Event</h2>
         <form onSubmit={handleform}>
             <label><span>*</span>Event Title: 
             <input type="text" placeholder="Enter Event Title" value={title} required onChange={(e) => setTitle(e.target.value)}/>
@@ -249,7 +264,7 @@ function EditEvent(){
             </label>
             <br/><br/>
             <label><span>*</span>Event Date:
-            <input type="date" required min={new Date().toISOString().split("T")[0]} value={date} onChange={(e) => setDate(e.target.value)}/>
+            <input type="date" required value={date} onChange={(e) => setDate(e.target.value)}/>
             </label>
             <br/><br/>
             <label><span>*</span>Event Start Time:
@@ -324,7 +339,8 @@ function EditEvent(){
             </button>
             <button type="button" onClick={() => navigate(`/eventDetailsfororganiser?id=${eventId}`)} style={{marginLeft: "10px"}}>Cancel</button>
         </form>
-        </>
+        </section>
+        </div>
     );
 }
 

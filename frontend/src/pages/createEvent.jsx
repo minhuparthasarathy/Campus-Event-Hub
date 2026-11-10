@@ -1,6 +1,7 @@
 import {useState, useEffect} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { getDefaultEventImage } from '../utils/eventImages';
 
 function CreateEvent(){
      const navigate = useNavigate();
@@ -119,7 +120,9 @@ function CreateEvent(){
                setLoading(true);
 
                try {
-                   let bannerUrl = "";
+                   const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar";
+                   const eventMode = mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid";
+                   let bannerUrl = getDefaultEventImage({ category: eventCategory, mode: eventMode });
                    if (bannerFile) {
                        const compressed = await compressImage(bannerFile);
                        const fileName = `${Date.now()}-${compressed.name}`;
@@ -141,14 +144,14 @@ function CreateEvent(){
                            {
                                title,
                                description,
-                               category: category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar",
+                               category: eventCategory,
                                organiser_id: userId,
                                organiser_name: organiserName,
                                clubs,
                                date,
                                start_time: stime,
                                end_time: etime,
-                               mode: mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid",
+                               mode: eventMode,
                                venue,
                                max_participants: parseInt(maxParticipants) || 0,
                                registration_deadline: new Date(deadline).toISOString(),

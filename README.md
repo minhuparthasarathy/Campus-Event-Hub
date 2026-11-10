@@ -27,6 +27,7 @@ The application combines a React frontend with a PostgreSQL database managed thr
 - **Event Creation:** Create and manage campus events.
 - **Participant Management:** View and manage event registrations.
 - **Registration Tracking:** Monitor participant counts and event capacity.
+- **Event Update Notifications:** Notify registered participants when event details change.
 
 ### Database and Security
 
@@ -89,7 +90,7 @@ cd Campus-Event-Hub
 
 Create a Supabase project and obtain the project URL and public/anonymous client key from its settings.
 
-Run the SQL in `backend/schema.sql` using the Supabase SQL Editor to create the required database structures, triggers, and constraints.
+Run the SQL in `backend/schema.sql` using the Supabase SQL Editor to create the required database structures, triggers, and constraints. For an existing installation, also run `backend/final_supabase_migration.sql` and then `backend/event_notifications_migration.sql`. The event notification migration creates the RLS-protected notification center and a database trigger that delivers event updates to active registrants.
 
 Review the schema and any existing migrations before applying them to a database containing data.
 
@@ -135,6 +136,7 @@ The database schema is maintained in `backend/schema.sql`.
 | Events table | Stores event information and registration capacity |
 | `current_registrations` | Maintains the current registration count for an event |
 | Database triggers | Enforce registration consistency and related safeguards |
+| `notifications` | Stores event update notifications for their intended recipients |
 | RLS policies | Restrict database access according to configured authorization rules |
 
 The database triggers help maintain authoritative registration counts and protect against inconsistent updates. Registration validation is handled in the frontend and reinforced through database-level safeguards.
