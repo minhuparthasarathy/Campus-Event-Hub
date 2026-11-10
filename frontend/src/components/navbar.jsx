@@ -1,65 +1,120 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Bell, Moon, Sun, UserRound, X } from 'lucide-react';
 
-function Navbar({ isDarkMode, onToggleTheme, authState }) {
+function Navbar({
+    isDarkMode,
+    onToggleTheme,
+    authState,
+    notifications,
+    onMarkAllNotificationsAsRead,
+    onMarkNotificationAsRead,
+}) {
+    const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const location = useLocation();
+    const dashboardPath = authState.role === 'student'
+        ? '/student-dashboard'
+        : authState.role === 'organiser'
+            ? '/organiser-dashboard'
+            : null;
+    const unreadCount = notifications.filter((notification) => !notification.read).length;
     const avatarUrl = authState.user?.user_metadata?.avatar_url
         || authState.user?.user_metadata?.picture
         || '';
-    const dashboardPath = authState.role === 'student'
-        ? '/studentDashboard'
-        : authState.role === 'organiser'
-            ? '/organiserDashboard'
-            : null;
 
     return (
-        <nav className="navbar" aria-label="Main navigation">
-            <ul className="nav-links">
-                <li><Link to="/">Home</Link></li>
-                {dashboardPath && (
-                    <li>
-                        <Link to={dashboardPath}>
-                            {authState.role === 'student' ? 'Student Dashboard' : 'Organizer Dashboard'}
-                        </Link>
-                    </li>
-                )}
-            </ul>
-            <div className="navbar-actions">
-                {authState.user ? (
+        <header className={`app-header${dashboardPath ? ' app-header--dashboard' : ''}`}>
+            {dashboardPath && <h1 className="app-title">Campus Connect Hub</h1>}
+            {dashboardPath && (
+                <nav className="primary-navigation" aria-label="Dashboard navigation">
+                    <NavLink
+                        to={`${dashboardPath}?tab=events`}
+                        className={location.search.includes('tab=events') ? 'active' : ''}
+                    >
+                        Events
+                    </NavLink>
+                    <NavLink
+                        to={`${dashboardPath}?tab=dashboard`}
+                        className={!location.search.includes('tab=events') ? 'active' : ''}
+                    >
+                        Dashboard
+                    </NavLink>
+                </nav>
+            )}
+            <nav className="navbar" aria-label="Utility navigation">
+                <div className="navbar-actions">
+                    <button
+                        type="button"
+                        className="icon-button theme-toggle"
+                        onClick={onToggleTheme}
+                        aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                        title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+                    >
+                        {isDarkMode ? <Sun aria-hidden="true" size={20} /> : <Moon aria-hidden="true" size={20} />}
+                    </button>
+                    <div className="notification-menu">
+                        <button
+                            type="button"
+                            className="icon-button notification-toggle"
+                            onClick={() => setIsNotificationOpen((open) => !open)}
+                            aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
+                            aria-expanded={isNotificationOpen}
+                            aria-controls="notification-drawer"
+                        >
+                            <Bell aria-hidden="true" size={20} />
+                            {unreadCount > 0 && <span className="notification-count">{unreadCount}</span>}
+                        </button>
+                        {isNotificationOpen && (
+                            <section className="notification-drawer" id="notification-drawer" aria-label="Notifications">
+                                <h2>Notifications</h2>
+                                <button
+                                    type="button"
+                                    className="mark-notifications-read"
+                                    onClick={onMarkAllNotificationsAsRead}
+                                    disabled={unreadCount === 0}
+                                >
+                                    Mark all as read
+                                </button>
+                                {notifications.length === 0 ? (
+                                    <p className="notification-empty">No notifications yet.</p>
+                                ) : (
+                                    <ul>
+                                        {notifications.slice().reverse().map((notification) => (
+                                            <li key={notification.id} className={`notification-drawer-item notification-drawer-item--${notification.type}`}>
+                                                <button
+                                                    type="button"
+                                                    className="notification-item-dismiss"
+                                                    aria-label={`Mark ${notification.title} as read`}
+                                                    title="Mark as read"
+                                                    onClick={() => onMarkNotificationAsRead(notification.id)}
+                                                >
+                                                    <X aria-hidden="true" size={16} />
+                                                </button>
+                                                <strong>{notification.title}</strong>
+                                                <p>{notification.message}</p>
+                                                <time dateTime={notification.createdAt}>
+                                                    {new Date(notification.createdAt).toLocaleTimeString([], {
+                                                        hour: 'numeric',
+                                                        minute: '2-digit'
+                                                    })}
+                                                </time>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
+                    </div>
                     <Link className="profile-link" to="/profile" aria-label="Go to profile" title="Profile">
                         {avatarUrl ? (
                             <img className="profile-avatar" src={avatarUrl} alt="" />
                         ) : (
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <circle cx="12" cy="8" r="4" />
-                                <path d="M5 21a7 7 0 0 1 14 0" />
-                            </svg>
+                            <UserRound aria-hidden="true" size={21} />
                         )}
                     </Link>
-                ) : !authState.loading ? (
-                    <div className="auth-links">
-                        <Link to="/login">Log in</Link>
-                        <Link to="/signup">Sign up</Link>
-                    </div>
-                ) : null}
-                <button
-                    type="button"
-                    className="theme-toggle"
-                    onClick={onToggleTheme}
-                    aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                    title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                >
-                    {isDarkMode ? (
-                        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="4" />
-                            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
-                        </svg>
-                    ) : (
-                        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
-                        </svg>
-                    )}
-                </button>
-            </div>
-        </nav>
+                </div>
+            </nav>
+        </header>
     );
 }
 

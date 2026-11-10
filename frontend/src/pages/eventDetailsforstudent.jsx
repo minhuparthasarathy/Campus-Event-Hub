@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { getEventImage } from '../utils/eventImages';
 
 function EventDetailsforstudent(){
     const location = useLocation();
@@ -62,13 +63,11 @@ function EventDetailsforstudent(){
             <h2>Event Details</h2>
             <h3>{event.title}</h3>
 
-            {event.banner_url && (
-                <img
-                    src={event.banner_url}
-                    alt={`${event.title} banner`}
-                    style={{maxWidth: "300px", height: "auto", borderRadius: "5px"}}
-                />
-            )}
+            <img
+                src={getEventImage(event)}
+                alt={`${event.title} banner`}
+                style={{maxWidth: "300px", height: "auto", borderRadius: "5px"}}
+            />
 
             <p><strong>Category:</strong> {event.category || 'N/A'}</p>
             <p><strong>Organiser:</strong> {event.organiser_name || 'N/A'}</p>

@@ -3,7 +3,7 @@ function NotFound(){
     const navigate=useNavigate();
     return(
         <>
-        <h1>Ooops! We couldn't find that one....😔</h1>
+        <h1>We couldn't find that page.</h1>
         <button onClick={()=>navigate("/studentDashboard")}>Go To Home</button>
         </>
     )

@@ -1,0 +1,49 @@
+import { getEventImage } from '../utils/eventImages';
+import { formatEventRevenue } from '../utils/eventRevenue';
+
+function formatEventDate(date) {
+    if (!date) return 'Date to be announced';
+    return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+    });
+}
+
+function EventCard({ event, onView, organizerView = false }) {
+    const isPaid = event.type === 'paid' && Number(event.price) > 0;
+
+    return (
+        <article className="event-card">
+            <div className="event-card-image">
+                <img
+                    src={getEventImage(event)}
+                    alt={`${event.title} banner`}
+                />
+                <time className="event-date" dateTime={event.date || undefined}>
+                    {formatEventDate(event.date)}
+                </time>
+            </div>
+            <div className="event-card-content">
+                <div className="event-badges">
+                    <span className="event-badge">{event.category || 'General'}</span>
+                    <span className="event-badge">{event.mode || 'Format TBA'}</span>
+                    <span className="event-badge">
+                        {isPaid ? `Rs. ${event.price}` : 'Free'}
+                    </span>
+                </div>
+                <h3>{event.title}</h3>
+                {organizerView && (
+                    <span className="event-card-revenue">
+                        Revenue: {formatEventRevenue(event)}
+                    </span>
+                )}
+                <button className="button button-primary event-view-button" type="button" onClick={onView}>
+                    View Event
+                </button>
+            </div>
+        </article>
+    );
+}
+
+export default EventCard;

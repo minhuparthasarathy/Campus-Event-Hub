@@ -1,11 +1,17 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import EventCard from '../components/EventCard';
+import EventDetailsModal from '../components/EventDetailsModal';
+import NotificationBanner from '../components/NotificationBanner';
 
-function StudentDashboard(){
+function StudentDashboard({ notifications, addNotification, dismissNotification }){
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
     const stateData = location.state || {};
+    const activeTab = searchParams.get('tab') === 'events' ? 'events' : 'dashboard';
 
     const [userId, setUserId] = useState(stateData.userId || "");
     const [email, setEmail] = useState(stateData.username || "");
@@ -18,6 +24,8 @@ function StudentDashboard(){
     const [formatFilter, setFormatFilter] = useState('all');
     const [certificateFilter, setCertificateFilter] = useState('all');
     const [loading, setLoading] = useState(true);
+    const [activeEvent, setActiveEvent] = useState(null);
+    const notificationsInitialized = useRef(false);
 
     const fetchEvents = useCallback(async () => {
         const { data, error } = await supabase
@@ -27,7 +35,6 @@ function StudentDashboard(){
         if (!error && data) {
             setEvents(data);
         }
-        setLoading(false);
     }, []);
 
     const fetchRegistrations = useCallback(async (studentId) => {
@@ -53,11 +60,6 @@ function StudentDashboard(){
     const isEventFull = (event) => {
         if (!event) return false;
         return getEventRegistrationCount(event) >= event.max_participants;
-    };
-
-    const seatsRemaining = (event) => {
-        if (!event) return 0;
-        return Math.max(0, (event.max_participants || 0) - getEventRegistrationCount(event));
     };
 
     const getRegistrationBlockReason = (event) => {
@@ -122,8 +124,8 @@ function StudentDashboard(){
                 return;
             }
 
-            fetchEvents();
-            fetchRegistrations(activeId);
+            await Promise.all([fetchEvents(), fetchRegistrations(activeId)]);
+            setLoading(false);
         };
         fetchUserData();
     }, [userId, email, navigate, fetchEvents, fetchRegistrations]);
@@ -157,6 +159,56 @@ function StudentDashboard(){
         if (!event?.registration_deadline) return false;
         return new Date() > new Date(event.registration_deadline);
     };
+
+    useEffect(() => {
+        if (loading || notificationsInitialized.current) return;
+        notificationsInitialized.current = true;
+
+        addNotification({
+            key: `student-dashboard-welcome-${userId}`,
+            type: 'success',
+            title: 'Welcome to your dashboard',
+            message: 'Explore campus events and keep track of your registrations here.'
+        });
+        if (events.some((event) => getEventRegistrationCount(event) >= event.max_participants && Number(event.max_participants) > 0)) {
+            addNotification({
+                key: `student-capacity-${userId}`,
+                type: 'warning',
+                title: 'Events at capacity',
+                message: 'One or more campus events have reached their seat limit.'
+            });
+        }
+        if (events.some((event) => {
+            if (!event.registration_deadline) return false;
+            const timeRemaining = new Date(event.registration_deadline).getTime() - Date.now();
+            return timeRemaining > 0 && timeRemaining <= 3 * 24 * 60 * 60 * 1000;
+        })) {
+            addNotification({
+                key: `student-deadline-${userId}`,
+                type: 'warning',
+                title: 'Registration deadlines approaching',
+                message: 'Some event registrations close within the next three days.'
+            });
+        }
+        registrations
+            .filter((registration) => registration.events?.date && registration.status !== 'cancelled')
+            .forEach((registration) => {
+                const event = registration.events;
+                const startsAt = new Date(`${event.date}T${event.start_time || '00:00:00'}`);
+                if (startsAt >= new Date()) {
+                    addNotification({
+                        key: `student-upcoming-${userId}-${registration.id}`,
+                        type: 'success',
+                        title: `Coming up: ${event.title}`,
+                        message: `${startsAt.toLocaleDateString(undefined, {
+                            weekday: 'long',
+                            month: 'long',
+                            day: 'numeric'
+                        })}${event.start_time ? ` at ${event.start_time}` : ''}`
+                    });
+                }
+            });
+    }, [loading, events, registrations, userId, addNotification]);
 
     const logRegistrationBlock = async (event, reason) => {
         const action = reason === 'DEADLINE'
@@ -255,6 +307,11 @@ function StudentDashboard(){
                             }
                         });
                         alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
+                        addNotification({
+                            type: 'success',
+                            title: 'Registration confirmed',
+                            message: `Your registration for ${event.title} was successful.`
+                        });
                         await refreshStudentData(userId);
                     }
                 },
@@ -303,6 +360,11 @@ function StudentDashboard(){
                     }
                 });
                 alert(`Registered successfully for ${event.title}!`);
+                addNotification({
+                    type: 'success',
+                    title: 'Registration confirmed',
+                    message: `Your registration for ${event.title} was successful.`
+                });
                 await refreshStudentData(userId);
             }
         }
@@ -325,12 +387,15 @@ function StudentDashboard(){
                 });
                 alert("Withdrawn successfully!");
                 await refreshStudentData(userId);
+                setActiveEvent(null);
             }
         }
     };
 
     const filteredEvents = events.filter((event) => {
         const searchTerm = search.trim().toLowerCase();
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
             || (event.category || '').toLowerCase().includes(searchTerm);
         const isPaid = event.type === 'paid' && Number(event.price) > 0;
@@ -347,31 +412,23 @@ function StudentDashboard(){
             || (certificateFilter === 'provided' && hasCertificate)
             || (certificateFilter === 'none' && !hasCertificate);
 
-        return matchesSearch
+        return String(event.status || 'published').toLowerCase() === 'published'
+            && event.date >= today
+            && matchesSearch
             && matchesPricing
             && matchesFormat
             && matchesCertificate
             && !registeredEventIds.includes(event.id);
     });
 
-    const upcomingRegistrations = registrations
-        .filter((registration) => {
-            const event = registration.events;
-            if (!event?.date || registration.status === 'cancelled') return false;
-            const startsAt = new Date(`${event.date}T${event.start_time || '00:00:00'}`);
-            return startsAt >= new Date();
-        })
-        .sort((first, second) => first.events.date.localeCompare(second.events.date))
-        .slice(0, 3);
-
     return(
         <>
-        <h3>Welcome back, {name || 'User'}!</h3>
+        <NotificationBanner notifications={notifications} onDismiss={dismissNotification} />
+        <h2 className="dashboard-welcome">Welcome back, {name || 'User'}!</h2>
+        {activeTab === 'events' ? (
+            <>
         <div className="search-bar">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-4-4" />
-            </svg>
+            <Search aria-hidden="true" />
             <input 
                 type="text" 
                 aria-label="Search events by title or category"
@@ -407,11 +464,10 @@ function StudentDashboard(){
             </label>
         </div>
         <div className="info">
-            <p>Events Registered : {registrations.length}</p>
-            <p>Available Events : {filteredEvents.length}</p>
+            <p>Available Events: {filteredEvents.length}</p>
         </div>
 
-        <h1>Explore Events</h1>
+        <h2 className="dashboard-section-title">Explore Events</h2>
         {loading ? (
             <p>Loading events...</p>
         ) : filteredEvents.length === 0 ? (
@@ -419,95 +475,35 @@ function StudentDashboard(){
         ) : (
             <div className="event-grid">
                 {filteredEvents.map(event => (
-                    <div key={event.id} className="Events event-card">
-                        <h3>{event.title}</h3>
-                        <img
-                            src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"}
-                            alt="event banner"
-                            height="200"
-                            width="200"
-                        />
-                        <p>{event.description}</p>
-                        <p><strong>Type:</strong> {event.type === 'paid' ? `Paid - Rs. ${event.price}` : 'Free'}</p>
-                        <p><strong>Seats remaining:</strong> {seatsRemaining(event)}</p>
-                        {isDeadlinePassed(event) && <p style={{ color: 'red' }}><strong>Registration Closed</strong></p>}
-                        {isEventFull(event) && <p style={{ color: 'red' }}><strong>Event Full</strong></p>}
-                        <button
-                            onClick={() => handleRegister(event)}
-                            disabled={Boolean(getRegistrationBlockReason(event))}
-                        >
-                            Register now!
-                        </button>
-                        <Link
-                            className="event-details-link"
-                            to={`/eventDetailsforstudent?id=${encodeURIComponent(event.id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            View Details
-                        </Link>
-                    </div>
+                    <EventCard key={event.id} event={event} onView={() => setActiveEvent(event)} />
                 ))}
             </div>
         )}
-
-        <h1>Registered Events</h1>
-        {upcomingRegistrations.length > 0 && (
-            <section className="notification-list" aria-label="Upcoming registered events">
-                {upcomingRegistrations.map((registration) => (
-                    <div className="notification-banner notification-banner--success" role="status" key={`upcoming-${registration.id}`}>
-                        <p>
-                            <strong>
-                                <Link to={`/eventDetailsforstudent?id=${encodeURIComponent(registration.event_id)}`}>
-                                    Coming up: {registration.events.title}
-                                </Link>
-                            </strong>
-                        </p>
-                        <p>
-                            {new Date(`${registration.events.date}T00:00:00`).toLocaleDateString(undefined, {
-                                weekday: 'long',
-                                month: 'long',
-                                day: 'numeric'
-                            })}
-                            {registration.events.start_time ? ` at ${registration.events.start_time}` : ''}
-                        </p>
-                    </div>
-                ))}
-            </section>
-        )}
+            </>
+        ) : (
+            <>
+        <h2 className="dashboard-section-title">Registered Events</h2>
         {registrations.length === 0 ? (
             <p>You have not registered for any events yet.</p>
         ) : (
             <div className="event-grid">
                 {registrations.map(reg => (
-                    <div key={reg.id} className="Events event-card">
-                        <h3>{reg.events?.title || 'Event unavailable'}</h3>
-                        {reg.events && (
-                            <>
-                                <img
-                                    src={reg.events.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"}
-                                    alt="event banner"
-                                    height="200"
-                                    width="200"
-                                />
-                                <p>{reg.events.description}</p>
-                                <p><strong>Date:</strong> {reg.events.date}</p>
-                                <p><strong>Time:</strong> {reg.events.start_time} - {reg.events.end_time}</p>
-                            </>
-                        )}
-                        <button onClick={() => handleWithdraw(reg.event_id)}>Withdraw</button>
-                        <Link
-                            className="event-details-link"
-                            to={`/eventDetailsforstudent?id=${encodeURIComponent(reg.event_id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            View Details
-                        </Link>
-                    </div>
+                    reg.events
+                        ? <EventCard key={reg.id} event={reg.events} onView={() => setActiveEvent(reg.events)} />
+                        : <article key={reg.id} className="event-card"><h3>Event unavailable</h3></article>
                 ))}
             </div>
         )}
+            </>
+        )}
+        <EventDetailsModal
+            event={activeEvent}
+            onClose={() => setActiveEvent(null)}
+            onRegister={handleRegister}
+            onWithdraw={handleWithdraw}
+            isRegistered={activeEvent ? registeredEventIds.includes(activeEvent.id) : false}
+            registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent)) : false}
+        />
         </>
     )
 }

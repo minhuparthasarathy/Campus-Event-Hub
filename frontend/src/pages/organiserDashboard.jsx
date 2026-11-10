@@ -1,53 +1,60 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import EventCard from '../components/EventCard';
+import EventDetailsModal from '../components/EventDetailsModal';
+import NotificationBanner from '../components/NotificationBanner';
+import { calculateEventRevenue } from '../utils/eventRevenue';
 
-const calculateEventRevenue = (event) => {
-    const registrationFee = Number(event.price) || 0;
-    if (String(event.type).toLowerCase() === 'free' || registrationFee <= 0) return null;
-
-    const participantsCount = parseInt(event.current_registrations, 10) || 0;
-    return participantsCount * registrationFee;
-};
-
-function OrganiserDashboard(){
+function OrganiserDashboard({ notifications, addNotification, dismissNotification }){
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
     const stateData = location.state || {};
+    const activeTab = searchParams.get('tab') === 'events' ? 'events' : 'dashboard';
 
     const [userId, setUserId] = useState(stateData.userId || "");
     const [events, setEvents] = useState([]);
+    const [allEvents, setAllEvents] = useState([]);
     const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0, totalRevenue: 0 });
     const [loading, setLoading] = useState(true);
-    const notesStorageKey = `organiser-notes-${userId}`;
+    const [activeEvent, setActiveEvent] = useState(null);
+    const notificationsInitialized = useRef(false);
     
     // Participant view state
     const [activeEventParticipants, setActiveEventParticipants] = useState(null);
     const [activeEventTitle, setActiveEventTitle] = useState("");
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const availableEvents = allEvents.filter((event) => (
+        String(event.status || 'published').toLowerCase() === 'published'
+        && event.date >= today
+    ));
 
     const fetchEventsAndStats = useCallback(async (organiserId) => {
         try {
             const { data: eventData, error: eventError } = await supabase
                 .from('events')
                 .select('*')
-                .eq('organiser_id', organiserId)
                 .order('created_at', { ascending: false });
 
             if (eventError) throw eventError;
 
             if (eventData) {
-                setEvents(eventData);
+                setAllEvents(eventData);
+                const organiserEvents = eventData.filter((event) => event.organiser_id === organiserId);
+                setEvents(organiserEvents);
 
-                const totalParticipants = eventData.reduce((sum, event) => {
+                const totalParticipants = organiserEvents.reduce((sum, event) => {
                     return sum + (parseInt(event.current_registrations, 10) || 0);
                 }, 0);
 
-                const totalRevenue = eventData.reduce((sum, event) => {
+                const totalRevenue = organiserEvents.reduce((sum, event) => {
                     return sum + (calculateEventRevenue(event) || 0);
                 }, 0);
 
                 setStats({
-                    totalEvents: eventData.length,
+                    totalEvents: organiserEvents.length,
                     totalParticipants,
                     totalRevenue
                 });
@@ -123,6 +130,53 @@ function OrganiserDashboard(){
         fetchOrganiserData();
     }, [userId, navigate, fetchEventsAndStats]);
 
+    useEffect(() => {
+        if (loading || notificationsInitialized.current) return;
+        notificationsInitialized.current = true;
+
+        addNotification({
+            key: `organiser-dashboard-welcome-${userId}`,
+            type: 'success',
+            title: 'Welcome to your dashboard',
+            message: 'Manage your campus events and keep track of attendee activity here.'
+        });
+
+        events.forEach((event) => {
+            if (event.venue) {
+                addNotification({
+                    key: `organiser-venue-${userId}-${event.id}`,
+                    type: 'success',
+                    title: 'Venue confirmed',
+                    message: `${event.title} is scheduled at ${event.venue}.`
+                });
+            }
+
+            const capacity = Number(event.max_participants) || 0;
+            const participants = Number(event.current_registrations) || 0;
+            const seatsAvailable = Math.max(0, capacity - participants);
+            if (capacity > 0 && seatsAvailable <= Math.max(1, Math.ceil(capacity * 0.1))) {
+                addNotification({
+                    key: `organiser-capacity-${userId}-${event.id}`,
+                    type: 'warning',
+                    title: 'Low seat capacity',
+                    message: `${event.title} has ${seatsAvailable} seats remaining.`
+                });
+            }
+
+            if (event.registration_deadline) {
+                const timeRemaining = new Date(event.registration_deadline).getTime() - Date.now();
+                if (timeRemaining > 0 && timeRemaining <= 3 * 24 * 60 * 60 * 1000) {
+                    addNotification({
+                        key: `organiser-deadline-${userId}-${event.id}`,
+                        type: 'warning',
+                        title: 'Registration deadline approaching',
+                        message: `Registration for ${event.title} closes within three days.`
+                    });
+                }
+            }
+        });
+    }, [loading, events, userId, addNotification]);
+
     const handleViewParticipants = async (event) => {
         try {
             // Fetch participant profile details
@@ -196,62 +250,63 @@ function OrganiserDashboard(){
 
     return(
         <>
-        <h3>Welcome to Organiser Dashboard</h3>
-        <button onClick={()=>navigate("/createEvent")} style={{padding: "10px 15px", margin: "10px 0", cursor: "pointer"}}>Create an Event</button>
-        
-        <div className="info" style={{border: "1px solid #ccc", padding: "15px", borderRadius: "5px", margin: "15px 0", backgroundColor: "#fcfcfc"}}>
-            <p><strong>Event Summary Stats:</strong></p>
-            <p>Total Events : {stats.totalEvents}</p>
-            <p>Total Participants : {stats.totalParticipants}</p>
-            <p>Total Revenue : Rs. {stats.totalRevenue}</p>
+        <NotificationBanner notifications={notifications} onDismiss={dismissNotification} />
+        <h2 className="dashboard-welcome">Welcome back</h2>
+        {activeTab === 'dashboard' ? (
+            <>
+                <section className="organiser-stats" aria-label="Event summary">
+                    <article className="organiser-stat organiser-stat--events">
+                        <span>Total events</span>
+                        <strong>{stats.totalEvents}</strong>
+                    </article>
+                    <article className="organiser-stat organiser-stat--participants">
+                        <span>Total participants</span>
+                        <strong>{stats.totalParticipants}</strong>
+                    </article>
+                    <article className="organiser-stat organiser-stat--revenue">
+                        <span>Total revenue</span>
+                        <strong>Rs. {stats.totalRevenue.toLocaleString('en-IN')}</strong>
+                    </article>
+                </section>
+                <h2 className="dashboard-section-title">Your events</h2>
+                {loading ? (
+                    <p>Loading events...</p>
+                ) : events.length === 0 ? (
+                    <p>You have not created any events yet.</p>
+                ) : (
+                    <div className="event-grid">
+                        {events.map((event) => (
+                            <EventCard
+                                key={event.id}
+                                event={event}
+                                organizerView
+                                onView={() => setActiveEvent(event)}
+                            />
+                        ))}
+                    </div>
+                )}
+            </>
+        ) : (
+            <>
+        <div className="dashboard-section-heading">
+            <h2>Campus events</h2>
+            <button className="button button-primary" onClick={() => navigate("/createEvent")}>Create an Event</button>
         </div>
-
-        <section className="organiser-notes">
-            <label htmlFor="organiser-notes">Organizer Notes</label>
-            <textarea
-                id="organiser-notes"
-                key={userId}
-                rows="4"
-                defaultValue={userId ? window.localStorage.getItem(notesStorageKey) || '' : ''}
-                onChange={(event) => {
-                    if (userId) {
-                        window.localStorage.setItem(notesStorageKey, event.target.value);
-                    }
-                }}
-                placeholder="Keep private planning notes for yourself..."
-            />
-            <small>Notes are saved in this browser for your account.</small>
-        </section>
-
-        <h1>My Events</h1>
         {loading ? (
             <p>Loading events...</p>
-        ) : events.length === 0 ? (
-            <p>You have not created any events yet. Click "Create an Event" to start!</p>
+        ) : availableEvents.length === 0 ? (
+            <p>No campus events are available yet.</p>
         ) : (
-            <section className="notification-list" aria-label="Event capacity updates">
-                {events.map((event) => {
-                    const capacity = parseInt(event.max_participants, 10) || 0;
-                    const participants = parseInt(event.current_registrations, 10) || 0;
-                    const seatsAvailable = Math.max(0, capacity - participants);
-                    const isFull = capacity > 0 && seatsAvailable === 0;
-                    const isLow = capacity > 0 && seatsAvailable > 0
-                        && seatsAvailable <= Math.max(1, Math.ceil(capacity * 0.1));
-                    const tone = isFull ? 'success' : isLow || capacity === 0 ? 'critical' : 'warning';
-                    const message = isFull
-                        ? 'All seats are filled.'
-                        : capacity === 0
-                            ? 'Set an event capacity to track remaining seats.'
-                            : `${seatsAvailable} of ${capacity} seats remain unfilled.`;
-
-                    return (
-                        <div className={`notification-banner notification-banner--${tone}`} role="status" key={`capacity-${event.id}`}>
-                            <p><strong>{event.title}</strong></p>
-                            <p>{message}</p>
-                        </div>
-                    );
-                })}
-            </section>
+            <div className="event-grid">
+                {availableEvents.map((event) => (
+                    <EventCard
+                        key={event.id}
+                        event={event}
+                        organizerView={event.organiser_id === userId}
+                        onView={() => setActiveEvent(event)}
+                    />
+                ))}
+            </div>
         )}
 
         {activeEventParticipants && (
@@ -295,36 +350,21 @@ function OrganiserDashboard(){
             </div>
         )}
 
-        {events.length > 0 && !loading && (
-            <div className="event-grid">
-                {events.map(event => {
-                    const eventRevenue = calculateEventRevenue(event);
-                    return (
-                <div key={event.id} className="myevents event-card">
-                    <h3>{event.title}</h3>
-                    <img 
-                        src={event.banner_url || "https://static.vecteezy.com/system/resources/previews/066/726/161/non_2x/generic-image-placeholder-icon-mountains-sun-vector.jpg"} 
-                        alt="event banner" 
-                        height="200" 
-                        width="200"
-                        style={{objectFit: "cover"}}
-                    />
-                    <p>{event.description}</p>
-                    <p><strong>Category:</strong> {event.category} | <strong>Mode:</strong> {event.mode}</p>
-                    <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
-                    <p>
-                        <strong>Revenue:</strong>{' '}
-                        {eventRevenue === null
-                            ? 'Free Event (No revenue generated)'
-                            : `Rs. ${eventRevenue}`}
-                    </p>
-                    <button onClick={() => handleViewParticipants(event)} style={{marginRight: "10px"}}>View Participants</button>
-                    <button onClick={() => navigate(`/eventDetailsfororganiser?id=${event.id}`)}>View Details</button>
-                </div>
-                    );
-                })}
-            </div>
+            </>
         )}
+        <EventDetailsModal
+            event={activeEvent}
+            onClose={() => setActiveEvent(null)}
+            onEdit={activeEvent?.organiser_id === userId
+                ? (event) => navigate(`/editEvent?id=${encodeURIComponent(event.id)}`)
+                : undefined}
+            onViewParticipants={activeEvent?.organiser_id === userId
+                ? (event) => {
+                    setActiveEvent(null);
+                    handleViewParticipants(event);
+                }
+                : undefined}
+        />
         </>
     )
 }
