@@ -142,15 +142,6 @@ function OrganiserDashboard({ notifications, addNotification, dismissNotificatio
         });
 
         events.forEach((event) => {
-            if (event.venue) {
-                addNotification({
-                    key: `organiser-venue-${userId}-${event.id}`,
-                    type: 'success',
-                    title: 'Venue confirmed',
-                    message: `${event.title} is scheduled at ${event.venue}.`
-                });
-            }
-
             const capacity = Number(event.max_participants) || 0;
             const participants = Number(event.current_registrations) || 0;
             const seatsAvailable = Math.max(0, capacity - participants);
@@ -303,6 +294,7 @@ function OrganiserDashboard({ notifications, addNotification, dismissNotificatio
                         key={event.id}
                         event={event}
                         organizerView={event.organiser_id === userId}
+                        isOwnEvent={event.organiser_id === userId}
                         onView={() => setActiveEvent(event)}
                     />
                 ))}

@@ -10,7 +10,7 @@ function formatEventDate(date) {
     });
 }
 
-function EventCard({ event, onView, organizerView = false }) {
+function EventCard({ event, onView, organizerView = false, isRegistered = false, isOwnEvent = false }) {
     const isPaid = event.type === 'paid' && Number(event.price) > 0;
 
     return (
@@ -20,6 +20,12 @@ function EventCard({ event, onView, organizerView = false }) {
                     src={getEventImage(event)}
                     alt={`${event.title} banner`}
                 />
+                {(isRegistered || isOwnEvent) && (
+                    <div className="event-card-status-badges">
+                        {isRegistered && <span className="event-registered-badge">Registered</span>}
+                        {isOwnEvent && <span className="event-own-badge">My Event</span>}
+                    </div>
+                )}
                 <time className="event-date" dateTime={event.date || undefined}>
                     {formatEventDate(event.date)}
                 </time>

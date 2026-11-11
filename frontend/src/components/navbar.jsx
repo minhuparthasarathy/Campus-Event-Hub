@@ -66,7 +66,18 @@ function Navbar({
                         </button>
                         {isNotificationOpen && (
                             <section className="notification-drawer" id="notification-drawer" aria-label="Notifications">
-                                <h2>Notifications</h2>
+                                <div className="notification-drawer-header">
+                                    <h2>Notifications</h2>
+                                    <button
+                                        type="button"
+                                        className="notification-drawer-close"
+                                        aria-label="Close notifications"
+                                        title="Close notifications"
+                                        onClick={() => setIsNotificationOpen(false)}
+                                    >
+                                        <X aria-hidden="true" size={18} />
+                                    </button>
+                                </div>
                                 <button
                                     type="button"
                                     className="mark-notifications-read"
