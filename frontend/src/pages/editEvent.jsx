@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EditEvent(){
     const navigate = useNavigate();
@@ -59,7 +60,7 @@ function EditEvent(){
                 setDescription(event.description || "");
                 
                 // Map category text to selection value
-                const catMap = { "Workshop": "1", "Hackathon": "2", "Cultural": "3", "Technical": "4", "Sports": "5", "Seminar": "6" };
+                const catMap = { "Workshop": "1", "Hackathon": "2", "Cultural": "3", "Technical": "4", "Sports": "5", "Seminar": "6", "Tech Talk": "7" };
                 setCategory(catMap[event.category] || "");
                 
                 setOrganiserName(event.organiser_name || "");
@@ -91,7 +92,7 @@ function EditEvent(){
                 const typeMap = { "free": "1", "paid": "2" };
                 setType(typeMap[event.type] || "");
                 setPrice(event.price || "");
-                setCertificate(event.certificate_available ? "1" : "2");
+                setCertificate(isCertificateProvided(event) ? "1" : "2");
 
             } catch (err) {
                 alert("Failed to load event: " + err.message);
@@ -163,7 +164,7 @@ function EditEvent(){
         setSaving(true);
 
         try {
-            const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar";
+            const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : category === "6" ? "Seminar" : "Tech Talk";
             const eventMode = mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid";
             let bannerUrl = image || getDefaultEventImage({ category: eventCategory, mode: eventMode });
             if (bannerFile) {
@@ -201,6 +202,7 @@ function EditEvent(){
                     banner_url: bannerUrl,
                     type: type === "1" ? "free" : "paid",
                     price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
+                    certificate_provided: certificate === "1",
                     certificate_available: certificate === "1"
                 })
                 .eq('id', eventId)
@@ -252,6 +254,7 @@ function EditEvent(){
                 <option value="4">Technical</option>
                 <option value="5">Sports</option>
                 <option value="6">Seminar</option>
+                <option value="7">Tech Talk</option>
             </select>
             </label>
             <br/><br/>
@@ -329,8 +332,8 @@ function EditEvent(){
             <label><span>*</span>Certificate Available?:
             <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
                 <option value="">Select</option>
-                <option value="1">Yes</option>
-                <option value="2">No</option>
+                <option value="1">Certificate Provided</option>
+                <option value="2">No Certificate</option>
             </select>
             </label>
             <br/><br/>

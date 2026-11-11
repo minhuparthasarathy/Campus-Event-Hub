@@ -4,9 +4,9 @@ import { Search } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
-import NotificationBanner from '../components/NotificationBanner';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
-function StudentDashboard({ notifications, addNotification, dismissNotification }){
+function StudentDashboard({ addNotification }){
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -445,7 +445,7 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
             || mode === formatFilter
             || (mode === 'hybrid' && formatFilter === 'online')
             || (mode === 'hybrid' && formatFilter === 'offline');
-        const hasCertificate = Boolean(event.certificate_available);
+        const hasCertificate = isCertificateProvided(event);
         const matchesCertificate = certificateFilter === 'all'
             || (certificateFilter === 'provided' && hasCertificate)
             || (certificateFilter === 'none' && !hasCertificate);
@@ -461,7 +461,6 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
 
     return(
         <>
-        <NotificationBanner notifications={notifications} onDismiss={dismissNotification} />
         <h2 className="dashboard-welcome">Welcome back, {name || 'User'}!</h2>
         {activeTab === 'events' ? (
             <>

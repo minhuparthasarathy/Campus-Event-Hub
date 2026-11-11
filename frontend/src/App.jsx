@@ -22,6 +22,7 @@ import EditEvent from './pages/editEvent';
 
 function App(){
 const [authState, setAuthState] = useState({ user: null, role: null, loading: true });
+const [notificationsLoadedUserId, setNotificationsLoadedUserId] = useState(null);
 const [notifications, setNotifications] = useState(() => {
   const cachedNotifications = sessionStorage.getItem('campus-event-hub-notifications');
   if (!cachedNotifications) return [];
@@ -60,24 +61,6 @@ const addNotification = useCallback(({ type, title, message, key }) => {
       : [...current, notification]
   ));
 }, [authState.user?.id]);
-
-const dismissNotification = useCallback((notificationId) => {
-  const notificationToDismiss = notifications.find((notification) => notification.id === notificationId);
-  if (notificationToDismiss?.serverId) {
-    supabase
-      .from('notifications')
-      .update({ dismissed_at: new Date().toISOString() })
-      .eq('id', notificationToDismiss.serverId)
-      .then(({ error }) => {
-        if (error) console.error('Failed to dismiss notification:', error.message);
-      });
-  }
-  setNotifications((current) => current.map((notification) => (
-    notification.id === notificationId
-      ? { ...notification, dismissed: true }
-      : notification
-  )));
-}, [notifications]);
 
 const markNotificationAsRead = useCallback((notificationId) => {
   const notificationToRead = notifications.find((notification) => notification.id === notificationId);
@@ -159,10 +142,11 @@ useEffect(() => {
 
     if (error) {
       console.error('Failed to load account notifications:', error.message);
-      return;
+    } else if (isActive) {
+      (data || []).forEach(addDatabaseNotification);
     }
 
-    if (isActive) (data || []).forEach(addDatabaseNotification);
+    if (isActive) setNotificationsLoadedUserId(userId);
   };
 
   loadNotifications();
@@ -260,6 +244,7 @@ return(
       onToggleTheme={() => setIsDarkMode((darkMode) => !darkMode)}
       authState={authState}
       notifications={visibleNotifications}
+      notificationsReady={notificationsLoadedUserId === authState.user?.id}
       onMarkAllNotificationsAsRead={markAllNotificationsAsRead}
       onMarkNotificationAsRead={markNotificationAsRead}
     />
@@ -278,8 +263,8 @@ return(
   } />
   <Route path='/login' element={<Login/>}/>
   <Route path='/signup' element={<Signup/>}/>
-  <Route path='/organiser-dashboard' element={<OrganiserDashboard notifications={visibleNotifications} addNotification={addNotification} dismissNotification={dismissNotification} />}/>
-  <Route path='/student-dashboard' element={<StudentDashboard notifications={visibleNotifications} addNotification={addNotification} dismissNotification={dismissNotification} />}/>
+  <Route path='/organiser-dashboard' element={<OrganiserDashboard addNotification={addNotification} />}/>
+  <Route path='/student-dashboard' element={<StudentDashboard addNotification={addNotification} />}/>
   <Route path='/organiserDashboard' element={<Navigate to='/organiser-dashboard' replace />}/>
   <Route path='/studentDashboard' element={<Navigate to='/student-dashboard' replace />}/>
   <Route path='/forgot-password' element={<ForgotPassword/>}/>

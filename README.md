@@ -90,9 +90,19 @@ cd Campus-Event-Hub
 
 Create a Supabase project and obtain the project URL and public/anonymous client key from its settings.
 
-Run the SQL in `backend/schema.sql` using the Supabase SQL Editor to create the required database structures, triggers, and constraints. For an existing installation, also run `backend/final_supabase_migration.sql` and then `backend/event_notifications_migration.sql`. The event notification migration creates the RLS-protected notification center and a database trigger that delivers event updates to active registrants.
+Run the SQL in `backend/schema.sql` using the Supabase SQL Editor to create the required database structures, triggers, and constraints. For an existing installation, also run `backend/final_supabase_migration.sql`, `backend/event_notifications_migration.sql`, and `backend/event_certificates_migration.sql`. The event notification migration creates the RLS-protected notification center and a database trigger that delivers event updates to active registrants. The certificate migration preserves existing `certificate_available` values while adding `certificate_provided`.
 
 Review the schema and any existing migrations before applying them to a database containing data.
+
+### Seed Sample Events
+
+Create an organizer account first, then set `SUPABASE_URL` (or `VITE_SUPABASE_URL`) and `SUPABASE_SERVICE_ROLE_KEY` in your local environment. Run the standalone script from the repository root:
+
+```bash
+node scripts/seedEvents.js
+```
+
+The script inserts 26 sample events with deadlines across the next 30 days and skips titles it has already seeded. Keep the service-role key in a local environment file or shell environment; never put it in frontend code or commit it.
 
 ### 3. Install Frontend Dependencies
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EventDetailsforstudent(){
     const location = useLocation();
@@ -62,6 +63,9 @@ function EventDetailsforstudent(){
         <>
             <h2>Event Details</h2>
             <h3>{event.title}</h3>
+            {isCertificateProvided(event) && (
+                <span className="event-badge certificate-provided-badge">Certificate Provided</span>
+            )}
 
             <img
                 src={getEventImage(event)}
@@ -78,7 +82,7 @@ function EventDetailsforstudent(){
             <p><strong>Time:</strong> {event.start_time || 'N/A'} - {event.end_time || 'N/A'}</p>
             <p><strong>Registration Deadline:</strong> {event.registration_deadline || 'N/A'}</p>
             <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
-            <p><strong>Certificate Available:</strong> {event.certificate_available ? 'Yes' : 'No'}</p>
+            <p><strong>Certificate Available:</strong> {isCertificateProvided(event) ? 'Yes' : 'No'}</p>
             <p><strong>Clubs:</strong> {event.clubs || 'N/A'}</p>
             <p><strong>Contact Email:</strong> {event.contact_email || 'N/A'}</p>
             <p><strong>Contact Phone:</strong> {event.contact_phone || 'N/A'}</p>

@@ -71,6 +71,7 @@ create table if not exists public.events (
     price numeric default 0.0,
 
     certificate_available boolean default false,
+    certificate_provided boolean not null default false,
 
     created_at timestamptz default now()
 );

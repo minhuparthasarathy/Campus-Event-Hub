@@ -120,7 +120,7 @@ function CreateEvent(){
                setLoading(true);
 
                try {
-                   const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : "Seminar";
+                   const eventCategory = category === "1" ? "Workshop" : category === "2" ? "Hackathon" : category === "3" ? "Cultural" : category === "4" ? "Technical" : category === "5" ? "Sports" : category === "6" ? "Seminar" : "Tech Talk";
                    const eventMode = mode === "1" ? "online" : mode === "2" ? "offline" : "hybrid";
                    let bannerUrl = getDefaultEventImage({ category: eventCategory, mode: eventMode });
                    if (bannerFile) {
@@ -160,6 +160,7 @@ function CreateEvent(){
                                banner_url: bannerUrl,
                                type: type === "1" ? "free" : "paid",
                                price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
+                               certificate_provided: certificate === "1",
                                certificate_available: certificate === "1"
                            }
                        ]);
@@ -199,6 +200,7 @@ function CreateEvent(){
                  <option value="4">Technical</option>
                  <option value="5">Sports</option>
                  <option value="6">Seminar</option>
+                 <option value="7">Tech Talk</option>
              </select>
              </label>
              <br/><br/>
@@ -276,8 +278,8 @@ function CreateEvent(){
              <label><span>*</span>Certificate Available?:
              <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
                  <option value="">Select</option>
-                 <option value="1">Yes</option>
-                 <option value="2">No</option>
+                 <option value="1">Certificate Provided</option>
+                 <option value="2">No Certificate</option>
              </select>
              </label>
              <br/><br/>
