@@ -38,14 +38,38 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
     }, []);
 
     const fetchRegistrations = useCallback(async (studentId) => {
-        const { data, error } = await supabase
+        const { data: registrationData, error: registrationError } = await supabase
             .from('registrations')
-            .select('*, events(*)')
+            .select('*')
             .eq('student_id', studentId);
-        if (!error && data) {
-            setRegistrations(data);
-            setRegisteredEventIds(data.map(r => r.event_id));
+        if (registrationError) {
+            console.error('Failed to load student registrations:', registrationError.message);
+            return;
         }
+
+        const activeRegistrations = (registrationData || []).filter(
+            (registration) => registration.status !== 'cancelled'
+        );
+        const eventIds = [...new Set(activeRegistrations.map((registration) => registration.event_id).filter(Boolean))];
+        let eventsById = new Map();
+
+        if (eventIds.length > 0) {
+            const { data: eventData, error: eventError } = await supabase
+                .from('events')
+                .select('*')
+                .in('id', eventIds);
+            if (eventError) {
+                console.error('Failed to load events for student registrations:', eventError.message);
+                return;
+            }
+            eventsById = new Map((eventData || []).map((event) => [event.id, event]));
+        }
+
+        setRegistrations(activeRegistrations.map((registration) => ({
+            ...registration,
+            events: eventsById.get(registration.event_id) || null
+        })));
+        setRegisteredEventIds(eventIds);
     }, []);
 
     const refreshStudentData = async (studentId) => {
@@ -392,10 +416,24 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
         }
     };
 
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const activeAvailableEvents = events.filter((event) => (
+        String(event.status || 'published').toLowerCase() === 'published'
+        && event.date >= today
+        && !isDeadlinePassed(event)
+    ));
+    const registeredEventsCount = new Set(
+        registrations.map((registration) => registration.event_id)
+    ).size;
+    const deadlineNearingCount = activeAvailableEvents.filter((event) => {
+        if (!event.registration_deadline) return false;
+        const timeRemaining = new Date(event.registration_deadline).getTime() - now.getTime();
+        return timeRemaining > 0 && timeRemaining <= 48 * 60 * 60 * 1000;
+    }).length;
+
     const filteredEvents = events.filter((event) => {
         const searchTerm = search.trim().toLowerCase();
-        const now = new Date();
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
             || (event.category || '').toLowerCase().includes(searchTerm);
         const isPaid = event.type === 'paid' && Number(event.price) > 0;
@@ -414,11 +452,11 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
 
         return String(event.status || 'published').toLowerCase() === 'published'
             && event.date >= today
+            && !isDeadlinePassed(event)
             && matchesSearch
             && matchesPricing
             && matchesFormat
-            && matchesCertificate
-            && !registeredEventIds.includes(event.id);
+            && matchesCertificate;
     });
 
     return(
@@ -475,13 +513,32 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
         ) : (
             <div className="event-grid">
                 {filteredEvents.map(event => (
-                    <EventCard key={event.id} event={event} onView={() => setActiveEvent(event)} />
+                    <EventCard
+                        key={event.id}
+                        event={event}
+                        isRegistered={registeredEventIds.includes(event.id)}
+                        onView={() => setActiveEvent(event)}
+                    />
                 ))}
             </div>
         )}
             </>
         ) : (
             <>
+        <section className="organiser-stats" aria-label="Event summary">
+            <article className="organiser-stat organiser-stat--events">
+                <span>Registered Events</span>
+                <strong>{registeredEventsCount}</strong>
+            </article>
+            <article className="organiser-stat organiser-stat--participants">
+                <span>Upcoming Events</span>
+                <strong>{activeAvailableEvents.length}</strong>
+            </article>
+            <article className="organiser-stat organiser-stat--deadline">
+                <span>Deadline Nearing</span>
+                <strong>{deadlineNearingCount}</strong>
+            </article>
+        </section>
         <h2 className="dashboard-section-title">Registered Events</h2>
         {registrations.length === 0 ? (
             <p>You have not registered for any events yet.</p>
@@ -489,7 +546,7 @@ function StudentDashboard({ notifications, addNotification, dismissNotification 
             <div className="event-grid">
                 {registrations.map(reg => (
                     reg.events
-                        ? <EventCard key={reg.id} event={reg.events} onView={() => setActiveEvent(reg.events)} />
+                        ? <EventCard key={reg.id} event={reg.events} isRegistered onView={() => setActiveEvent(reg.events)} />
                         : <article key={reg.id} className="event-card"><h3>Event unavailable</h3></article>
                 ))}
             </div>
