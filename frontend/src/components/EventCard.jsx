@@ -1,5 +1,6 @@
 import { getEventImage } from '../utils/eventImages';
 import { formatEventRevenue } from '../utils/eventRevenue';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
 function formatEventDate(date) {
     if (!date) return 'Date to be announced';
@@ -37,6 +38,9 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
                     <span className="event-badge">
                         {isPaid ? `Rs. ${event.price}` : 'Free'}
                     </span>
+                    {isCertificateProvided(event) && (
+                        <span className="event-badge certificate-provided-badge">Certificate Provided</span>
+                    )}
                 </div>
                 <h3>{event.title}</h3>
                 {organizerView && (

@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
 import { formatEventRevenue } from '../utils/eventRevenue';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EventDetailsfororganiser(){
     const navigate = useNavigate();
@@ -83,6 +84,9 @@ function EventDetailsfororganiser(){
         <>
             <h2>Event Details</h2>
             <h4>Event: {event.title}</h4>
+            {isCertificateProvided(event) && (
+                <span className="event-badge certificate-provided-badge">Certificate Provided</span>
+            )}
             <p><strong>Category:</strong> {event.category}</p>
             <p><strong>Mode:</strong> {event.mode}</p>
             <p><strong>Venue:</strong> {event.venue}</p>
@@ -94,7 +98,7 @@ function EventDetailsfororganiser(){
             <p><strong>Contact Email:</strong> {event.contact_email}</p>
             <p><strong>Contact Phone:</strong> {event.contact_phone}</p>
             <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
-            <p><strong>Certificate Available:</strong> {event.certificate_available ? "Yes" : "No"}</p>
+            <p><strong>Certificate Available:</strong> {isCertificateProvided(event) ? "Yes" : "No"}</p>
 
             <p><strong>About The Event:</strong> {event.description}</p>
 

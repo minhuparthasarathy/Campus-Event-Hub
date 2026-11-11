@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Bell, Moon, Sun, UserRound, X } from 'lucide-react';
 
@@ -7,10 +7,15 @@ function Navbar({
     onToggleTheme,
     authState,
     notifications,
+    notificationsReady,
     onMarkAllNotificationsAsRead,
     onMarkNotificationAsRead,
 }) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const [isInitialDialogOpen, setIsInitialDialogOpen] = useState(false);
+    const [hasClosedInitialDialog, setHasClosedInitialDialog] = useState(false);
+    const [initialDialogUserIdState, setInitialDialogUserIdState] = useState(null);
+    const initialDialogUserId = useRef(null);
     const location = useLocation();
     const dashboardPath = authState.role === 'student'
         ? '/student-dashboard'
@@ -21,6 +26,29 @@ function Navbar({
     const avatarUrl = authState.user?.user_metadata?.avatar_url
         || authState.user?.user_metadata?.picture
         || '';
+    const isBellGlowing = hasClosedInitialDialog
+        && initialDialogUserIdState === authState.user?.id
+        && unreadCount > 0;
+
+    useEffect(() => {
+        const userId = authState.user?.id;
+        if (!userId) {
+            initialDialogUserId.current = null;
+            return;
+        }
+
+        if (notificationsReady && initialDialogUserId.current !== userId) {
+            initialDialogUserId.current = userId;
+            setInitialDialogUserIdState(userId);
+            setHasClosedInitialDialog(false);
+            setIsInitialDialogOpen(true);
+        }
+    }, [authState.user?.id, notificationsReady]);
+
+    const closeInitialDialog = () => {
+        setIsInitialDialogOpen(false);
+        setHasClosedInitialDialog(true);
+    };
 
     return (
         <header className={`app-header${dashboardPath ? ' app-header--dashboard' : ''}`}>
@@ -55,7 +83,7 @@ function Navbar({
                     <div className="notification-menu">
                         <button
                             type="button"
-                            className="icon-button notification-toggle"
+                            className={`icon-button notification-toggle${isBellGlowing ? ' notification-toggle--glowing' : ''}`}
                             onClick={() => setIsNotificationOpen((open) => !open)}
                             aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
                             aria-expanded={isNotificationOpen}
@@ -125,6 +153,40 @@ function Navbar({
                     </Link>
                 </div>
             </nav>
+            {isInitialDialogOpen
+                && notificationsReady
+                && initialDialogUserIdState === authState.user?.id && (
+                <div className="notification-summary-backdrop">
+                    <section
+                        className="notification-summary-dialog"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="notification-summary-title"
+                        aria-describedby="notification-summary-message"
+                    >
+                        <button
+                            type="button"
+                            className="notification-summary-close"
+                            onClick={closeInitialDialog}
+                            aria-label="Close notification summary"
+                            title="Close notification summary"
+                        >
+                            <X aria-hidden="true" size={20} />
+                        </button>
+                        <h2 id="notification-summary-title">Notification summary</h2>
+                        <p id="notification-summary-message">
+                            You have {unreadCount} unread {unreadCount === 1 ? 'notification' : 'notifications'}.
+                        </p>
+                        <button
+                            type="button"
+                            className="button button-primary notification-summary-action"
+                            onClick={closeInitialDialog}
+                        >
+                            Close
+                        </button>
+                    </section>
+                </div>
+            )}
         </header>
     );
 }

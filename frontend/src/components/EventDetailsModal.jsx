@@ -1,6 +1,7 @@
 import { Pencil, X } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
 import { calculateEventRevenue } from '../utils/eventRevenue';
+import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EventDetailsModal({
     event,
@@ -50,6 +51,9 @@ function EventDetailsModal({
                     <span className="event-badge">
                         {event.type === 'paid' && Number(event.price) > 0 ? `Rs. ${event.price}` : 'Free'}
                     </span>
+                    {isCertificateProvided(event) && (
+                        <span className="event-badge certificate-provided-badge">Certificate Provided</span>
+                    )}
                 </div>
                 <dl className="event-detail-list">
                     <div><dt>Date</dt><dd>{event.date || 'To be announced'}</dd></div>

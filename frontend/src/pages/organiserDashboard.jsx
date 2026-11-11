@@ -3,10 +3,9 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
-import NotificationBanner from '../components/NotificationBanner';
 import { calculateEventRevenue } from '../utils/eventRevenue';
 
-function OrganiserDashboard({ notifications, addNotification, dismissNotification }){
+function OrganiserDashboard({ addNotification }){
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -241,7 +240,6 @@ function OrganiserDashboard({ notifications, addNotification, dismissNotificatio
 
     return(
         <>
-        <NotificationBanner notifications={notifications} onDismiss={dismissNotification} />
         <h2 className="dashboard-welcome">Welcome back</h2>
         {activeTab === 'dashboard' ? (
             <>
