@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { supabase } from './supabaseClient';
+import { supabase, isSupabaseConfigured } from './supabaseClient';
+import BackgroundEffects from './components/BackgroundEffects';
 import Home from "./pages/home";
 import Login from "./pages/login";
 import Signup from "./pages/signup";
@@ -238,7 +239,8 @@ useEffect(() => {
 }, [isDarkMode]);
 
 return(
-    <>
+    <div className="app-layout">
+    <BackgroundEffects />
     <Navbar
       isDarkMode={isDarkMode}
       onToggleTheme={() => setIsDarkMode((darkMode) => !darkMode)}
@@ -248,6 +250,22 @@ return(
       onMarkAllNotificationsAsRead={markAllNotificationsAsRead}
       onMarkNotificationAsRead={markNotificationAsRead}
     />
+    {!isSupabaseConfigured && (
+      <aside
+        style={{
+          background: 'rgba(234, 179, 8, 0.15)',
+          borderBottom: '1px solid rgba(234, 179, 8, 0.4)',
+          color: 'var(--text-color, #854d0e)',
+          padding: '10px 16px',
+          textAlign: 'center',
+          fontSize: '0.875rem',
+          lineHeight: '1.4'
+        }}
+        role="alert"
+      >
+        ⚠️ <strong>Supabase credentials not configured:</strong> Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to <code>frontend/.env.local</code> to connect your database and enable authentication.
+      </aside>
+    )}
 
 <Routes>
   <Route path='/' element={
@@ -283,7 +301,7 @@ return(
 </Routes>
 
 
-</>)
+</div>)
 }
 
 export default App;

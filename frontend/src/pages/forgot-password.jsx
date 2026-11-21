@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Mail, Sparkles, ArrowRight, ArrowLeft, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 function ForgotPassword() {
@@ -32,7 +33,7 @@ function ForgotPassword() {
             });
 
             if (error) {
-                setFeedback({ type: 'error', message: `We couldn't send the reset link. ${error.message}` });
+                setFeedback({ type: 'error', message: `We couldn't send the reset link: ${error.message}` });
                 return;
             }
 
@@ -43,7 +44,7 @@ function ForgotPassword() {
         } catch (error) {
             setFeedback({
                 type: 'error',
-                message: `We couldn't send the reset link. ${error instanceof Error ? error.message : 'Please try again.'}`
+                message: `We couldn't send the reset link: ${error instanceof Error ? error.message : 'Please try again.'}`
             });
         } finally {
             setLoading(false);
@@ -51,34 +52,65 @@ function ForgotPassword() {
     };
 
     return (
-        <main className="forgot-password-page">
-            <h1>Reset your password</h1>
-            <p>Enter the email address for your account and we’ll send instructions to reset your password.</p>
-            <form onSubmit={handleSubmit}>
-                <label htmlFor="reset-email">Email address</label>
-                <input
-                    id="reset-email"
-                    type="email"
-                    placeholder="Enter your email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => {
-                        setEmail(event.target.value);
-                        setFeedback(null);
-                    }}
-                />
+        <div className="auth-wrapper">
+            <div className="auth-card">
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+                    <div className="brand-icon-box" style={{ width: 44, height: 44 }}>
+                        <Sparkles size={22} />
+                    </div>
+                </div>
+
+                <h1>Reset Password</h1>
+                <p className="auth-subtitle">
+                    Enter your registered email address and we'll send you recovery instructions.
+                </p>
+
                 {feedback && (
-                    <p className={`form-feedback form-feedback--${feedback.type}`} role={feedback.type === 'error' ? 'alert' : 'status'}>
-                        {feedback.message}
-                    </p>
+                    <div className={`form-feedback form-feedback--${feedback.type}`} style={{ marginBottom: 20, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        {feedback.type === 'error' ? <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} /> : <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />}
+                        <span>{feedback.message}</span>
+                    </div>
                 )}
-                <button type="submit" disabled={loading}>
-                    {loading ? 'Sending reset link…' : feedback?.type === 'success' ? 'Send another link' : 'Send reset link'}
-                </button>
-            </form>
-            <p><Link to="/login">Back to login</Link></p>
-        </main>
+
+                <form className="auth-form" onSubmit={handleSubmit}>
+                    <div className="form-group">
+                        <label htmlFor="reset-email">
+                            <Mail size={15} style={{ marginRight: 4 }} />
+                            <span>*</span>Email Address
+                        </label>
+                        <input
+                            id="reset-email"
+                            type="email"
+                            placeholder="Enter your registered email"
+                            autoComplete="email"
+                            required
+                            value={email}
+                            onChange={(event) => {
+                                setEmail(event.target.value);
+                                setFeedback(null);
+                            }}
+                        />
+                    </div>
+
+                    <button
+                        type="submit"
+                        className="button button-primary"
+                        disabled={loading}
+                        style={{ width: '100%', marginTop: 8, padding: '14px' }}
+                    >
+                        <span>{loading ? 'Sending link...' : feedback?.type === 'success' ? 'Send another link' : 'Send Reset Link'}</span>
+                        {!loading && <ArrowRight size={18} />}
+                    </button>
+                </form>
+
+                <div className="auth-footer">
+                    <Link to="/login" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                        <ArrowLeft size={16} />
+                        <span>Return to login</span>
+                    </Link>
+                </div>
+            </div>
+        </div>
     );
 }
 

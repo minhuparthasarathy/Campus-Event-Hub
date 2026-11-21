@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
+import { PlusCircle, Users, Calendar, DollarSign, ArrowRight, Eye, Pencil, X, AlertTriangle, CheckCircle2, Search } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
 import { calculateEventRevenue } from '../utils/eventRevenue';
 
-function OrganiserDashboard({ addNotification }){
+function OrganiserDashboard({ addNotification }) {
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -19,10 +20,12 @@ function OrganiserDashboard({ addNotification }){
     const [loading, setLoading] = useState(true);
     const [activeEvent, setActiveEvent] = useState(null);
     const notificationsInitialized = useRef(false);
-    
+
     // Participant view state
     const [activeEventParticipants, setActiveEventParticipants] = useState(null);
     const [activeEventTitle, setActiveEventTitle] = useState("");
+    const [participantSearch, setParticipantSearch] = useState("");
+
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const availableEvents = allEvents.filter((event) => (
@@ -74,9 +77,8 @@ function OrganiserDashboard({ addNotification }){
             if (!activeId) {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
-                    // Check if email is verified
                     if (!user.email_confirmed_at) {
-                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        alert("Please verify your email before accessing your dashboard.");
                         navigate('/login');
                         return;
                     }
@@ -93,13 +95,11 @@ function OrganiserDashboard({ addNotification }){
             } else {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
-                    // Check if email is verified when accessing via state
                     if (!user.email_confirmed_at) {
-                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        alert("Please verify your email before accessing your dashboard.");
                         navigate('/login');
                         return;
                     }
-
                     activeEmail = user.email || "";
                     activeName = user.user_metadata?.name || "";
                 }
@@ -130,13 +130,13 @@ function OrganiserDashboard({ addNotification }){
     }, [userId, navigate, fetchEventsAndStats]);
 
     useEffect(() => {
-        if (loading || notificationsInitialized.current) return;
+        if (loading || notificationsInitialized.current || !addNotification) return;
         notificationsInitialized.current = true;
 
         addNotification({
             key: `organiser-dashboard-welcome-${userId}`,
             type: 'success',
-            title: 'Welcome to your dashboard',
+            title: 'Welcome to your cockpit',
             message: 'Manage your campus events and keep track of attendee activity here.'
         });
 
@@ -149,7 +149,7 @@ function OrganiserDashboard({ addNotification }){
                     key: `organiser-capacity-${userId}-${event.id}`,
                     type: 'warning',
                     title: 'Low seat capacity',
-                    message: `${event.title} has ${seatsAvailable} seats remaining.`
+                    message: `${event.title} has only ${seatsAvailable} seats remaining.`
                 });
             }
 
@@ -169,7 +169,6 @@ function OrganiserDashboard({ addNotification }){
 
     const handleViewParticipants = async (event) => {
         try {
-            // Fetch participant profile details
             const { data, error } = await supabase
                 .from('registrations')
                 .select(`
@@ -198,165 +197,240 @@ function OrganiserDashboard({ addNotification }){
                     department: r.profiles?.student_profiles?.department || "N/A",
                     year: r.profiles?.student_profiles?.year || "N/A",
                     register_number: r.profiles?.student_profiles?.register_number || "N/A",
-                    payment_status: r.payment_status || "completed", // free events default to completed
+                    payment_status: r.payment_status || "free",
                     payment_id: r.payment_id || "N/A"
                 }));
                 setActiveEventParticipants(formatted);
                 setActiveEventTitle(event.title);
             }
         } catch (err) {
-            alert("Failed to fetch participant details: " + err.message);
+            alert("Error loading participants: " + err.message);
         }
     };
 
-    const downloadCSV = () => {
-        if (!activeEventParticipants || activeEventParticipants.length === 0) {
-            alert("No participants to download.");
-            return;
-        }
-
-        const headers = ["Name", "Email", "Phone", "Department", "Year", "Register Number", "Payment Status", "Payment ID"];
-        const rows = activeEventParticipants.map(p => [
-            `"${p.name}"`,
-            `"${p.email}"`,
-            `"${p.phone}"`,
-            `"${p.department}"`,
-            `"${p.year}"`,
-            `"${p.register_number}"`,
-            `"${p.payment_status}"`,
-            `"${p.payment_id}"`
-        ]);
-
-        const csvContent = "data:text/csv;charset=utf-8," 
-            + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `${activeEventTitle.replace(/\s+/g, '_')}_participants.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+    const handleEditEvent = (event) => {
+        navigate(`/editEvent?id=${event.id}`);
     };
 
-    return(
-        <>
-        <h2 className="dashboard-welcome">Welcome back</h2>
-        {activeTab === 'dashboard' ? (
-            <>
-                <section className="organiser-stats" aria-label="Event summary">
-                    <article className="organiser-stat organiser-stat--events">
-                        <span>Total events</span>
-                        <strong>{stats.totalEvents}</strong>
-                    </article>
-                    <article className="organiser-stat organiser-stat--participants">
-                        <span>Total participants</span>
-                        <strong>{stats.totalParticipants}</strong>
-                    </article>
-                    <article className="organiser-stat organiser-stat--revenue">
-                        <span>Total revenue</span>
-                        <strong>Rs. {stats.totalRevenue.toLocaleString('en-IN')}</strong>
-                    </article>
-                </section>
-                <h2 className="dashboard-section-title">Your events</h2>
-                {loading ? (
-                    <p>Loading events...</p>
-                ) : events.length === 0 ? (
-                    <p>You have not created any events yet.</p>
-                ) : (
-                    <div className="event-grid">
-                        {events.map((event) => (
-                            <EventCard
-                                key={event.id}
-                                event={event}
-                                organizerView
-                                onView={() => setActiveEvent(event)}
-                            />
-                        ))}
+    const filteredParticipants = (activeEventParticipants || []).filter(p => {
+        const query = participantSearch.toLowerCase();
+        return p.name.toLowerCase().includes(query)
+            || p.email.toLowerCase().includes(query)
+            || p.department.toLowerCase().includes(query)
+            || p.register_number.toLowerCase().includes(query);
+    });
+
+    return (
+        <div className="dashboard-container">
+            {/* Header Greeting & Action */}
+            <div className="dashboard-welcome">
+                <div>
+                    <span className="section-tag">Organiser Studio</span>
+                    <h1 style={{ fontSize: '2rem', margin: '4px 0' }}>Organiser Cockpit</h1>
+                    <p style={{ margin: 0 }}>Create flagship campus competitions, manage attendee limits, and track revenues.</p>
+                </div>
+
+                <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={() => navigate('/createEvent')}
+                    style={{ padding: '12px 24px' }}
+                >
+                    <PlusCircle size={18} />
+                    <span>Create New Event</span>
+                </button>
+            </div>
+
+            {/* Organiser Metric Cards */}
+            <section className="organiser-stats" aria-label="Event management metrics">
+                <article className="organiser-stat organiser-stat--events">
+                    <span>Events Published</span>
+                    <strong>{stats.totalEvents}</strong>
+                </article>
+
+                <article className="organiser-stat organiser-stat--participants">
+                    <span>Total Registered Participants</span>
+                    <strong>{stats.totalParticipants}</strong>
+                </article>
+
+                <article className="organiser-stat organiser-stat--revenue">
+                    <span>Gross Event Revenue</span>
+                    <strong>Rs. {stats.totalRevenue.toLocaleString('en-IN')}</strong>
+                </article>
+            </section>
+
+            {/* Tabs View */}
+            {activeTab === 'events' ? (
+                <>
+                    <div className="dashboard-section-heading">
+                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>All Active Campus Events ({availableEvents.length})</h2>
                     </div>
-                )}
-            </>
-        ) : (
-            <>
-        <div className="dashboard-section-heading">
-            <h2>Campus events</h2>
-            <button className="button button-primary" onClick={() => navigate("/createEvent")}>Create an Event</button>
-        </div>
-        {loading ? (
-            <p>Loading events...</p>
-        ) : availableEvents.length === 0 ? (
-            <p>No campus events are available yet.</p>
-        ) : (
-            <div className="event-grid">
-                {availableEvents.map((event) => (
-                    <EventCard
-                        key={event.id}
-                        event={event}
-                        organizerView={event.organiser_id === userId}
-                        isOwnEvent={event.organiser_id === userId}
-                        onView={() => setActiveEvent(event)}
-                    />
-                ))}
-            </div>
-        )}
 
-        {activeEventParticipants && (
-            <div style={{border: "2px solid #6c63ff", padding: "20px", borderRadius: "8px", margin: "20px 0", backgroundColor: "#f5f6ff"}}>
-                <h3>Participants for: {activeEventTitle}</h3>
-                <button onClick={downloadCSV} style={{marginRight: "10px"}}>Download CSV List</button>
-                <button onClick={() => setActiveEventParticipants(null)}>Close Participant List</button>
-                <br/><br/>
-                {activeEventParticipants.length === 0 ? (
-                    <p>No student has registered for this event yet.</p>
-                ) : (
-                    <table border="1" cellPadding="5" style={{width: "100%", borderCollapse: "collapse", textAlign: "left"}}>
-                        <thead>
-                            <tr style={{backgroundColor: "#eee"}}>
-                                <th>Name</th>
-                                <th>Email</th>
-                                <th>Phone</th>
-                                <th>Department</th>
-                                <th>Year</th>
-                                <th>Reg No</th>
-                                <th>Payment</th>
-                                <th>Payment ID</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {activeEventParticipants.map((p, idx) => (
-                                <tr key={idx}>
-                                    <td>{p.name}</td>
-                                    <td>{p.email}</td>
-                                    <td>{p.phone}</td>
-                                    <td>{p.department}</td>
-                                    <td>{p.year}</td>
-                                    <td>{p.register_number}</td>
-                                    <td>{p.payment_status}</td>
-                                    <td>{p.payment_id}</td>
-                                </tr>
+                    {loading ? (
+                        <p style={{ color: 'var(--text-muted)' }}>Loading events...</p>
+                    ) : availableEvents.length === 0 ? (
+                        <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
+                            <Calendar size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
+                            <h4>No active campus events listed</h4>
+                            <p style={{ maxWidth: 440, margin: '8px auto 20px' }}>
+                                Start by publishing your club's or department's next competition or workshop.
+                            </p>
+                            <button className="button button-primary" onClick={() => navigate('/createEvent')}>
+                                Create an Event
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="event-grid">
+                            {availableEvents.map(event => (
+                                <EventCard
+                                    key={event.id}
+                                    event={event}
+                                    isOwnEvent={event.organiser_id === userId}
+                                    organizerView
+                                    onView={() => setActiveEvent(event)}
+                                />
                             ))}
-                        </tbody>
-                    </table>
-                )}
-            </div>
-        )}
+                        </div>
+                    )}
+                </>
+            ) : (
+                /* My Hosted Events Tab */
+                <>
+                    <div className="dashboard-section-heading">
+                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>Events Hosted By Me ({events.length})</h2>
+                    </div>
 
-            </>
-        )}
-        <EventDetailsModal
-            event={activeEvent}
-            onClose={() => setActiveEvent(null)}
-            onEdit={activeEvent?.organiser_id === userId
-                ? (event) => navigate(`/editEvent?id=${encodeURIComponent(event.id)}`)
-                : undefined}
-            onViewParticipants={activeEvent?.organiser_id === userId
-                ? (event) => {
-                    setActiveEvent(null);
-                    handleViewParticipants(event);
-                }
-                : undefined}
-        />
-        </>
-    )
+                    {events.length === 0 ? (
+                        <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
+                            <PlusCircle size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
+                            <h4>You haven't created any events yet</h4>
+                            <p style={{ maxWidth: 440, margin: '8px auto 20px' }}>
+                                Host your first hackathon, guest lecture, or technical workshop to begin managing participants.
+                            </p>
+                            <button className="button button-primary" onClick={() => navigate('/createEvent')}>
+                                Launch New Event
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="event-grid">
+                            {events.map(event => (
+                                <EventCard
+                                    key={event.id}
+                                    event={event}
+                                    isOwnEvent
+                                    organizerView
+                                    onView={() => setActiveEvent(event)}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
+            )}
+
+            {/* Event Details Modal */}
+            <EventDetailsModal
+                event={activeEvent}
+                onClose={() => setActiveEvent(null)}
+                onViewParticipants={handleViewParticipants}
+                onEdit={activeEvent && activeEvent.organiser_id === userId ? handleEditEvent : null}
+            />
+
+            {/* Participant Management Modal */}
+            {activeEventParticipants !== null && (
+                <div className="event-modal-backdrop" onMouseDown={(e) => {
+                    if (e.target === e.currentTarget) setActiveEventParticipants(null);
+                }}>
+                    <section className="event-modal" style={{ maxWidth: 780 }}>
+                        <button
+                            className="event-modal-close"
+                            type="button"
+                            onClick={() => setActiveEventParticipants(null)}
+                            aria-label="Close participant modal"
+                        >
+                            <X size={18} />
+                        </button>
+
+                        <span className="section-tag">Roster & Check-ins</span>
+                        <h2 style={{ fontSize: '1.5rem', margin: '4px 0 16px' }}>{activeEventTitle}</h2>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                                Total Registrations: <strong style={{ color: 'var(--text-primary)' }}>{activeEventParticipants.length}</strong>
+                            </span>
+
+                            <div className="search-bar" style={{ maxWidth: 280 }}>
+                                <Search size={16} />
+                                <input
+                                    type="text"
+                                    placeholder="Search attendees..."
+                                    value={participantSearch}
+                                    onChange={(e) => setParticipantSearch(e.target.value)}
+                                    style={{ height: 38, paddingLeft: 38, fontSize: '0.85rem' }}
+                                />
+                            </div>
+                        </div>
+
+                        {activeEventParticipants.length === 0 ? (
+                            <div className="glass-card" style={{ padding: 32, textAlign: 'center' }}>
+                                <Users size={32} color="var(--text-muted)" style={{ margin: '0 auto 8px' }} />
+                                <p>No participants have registered for this event yet.</p>
+                            </div>
+                        ) : (
+                            <div className="participant-table-wrapper">
+                                <table className="participant-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Attendee</th>
+                                            <th>Department & Year</th>
+                                            <th>Reg. No.</th>
+                                            <th>Phone</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredParticipants.map((p, idx) => (
+                                            <tr key={idx}>
+                                                <td>
+                                                    <strong>{p.name}</strong>
+                                                    <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{p.email}</span>
+                                                </td>
+                                                <td>{p.department} ({p.year})</td>
+                                                <td>{p.register_number}</td>
+                                                <td>{p.phone}</td>
+                                                <td>
+                                                    <span style={{
+                                                        fontSize: '0.74rem',
+                                                        fontWeight: 700,
+                                                        padding: '3px 8px',
+                                                        borderRadius: '9999px',
+                                                        background: p.payment_status === 'completed' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(168, 85, 247, 0.2)',
+                                                        color: p.payment_status === 'completed' ? '#4ade80' : 'var(--accent-magenta)',
+                                                        border: '1px solid currentColor'
+                                                    }}>
+                                                        {p.payment_status.toUpperCase()}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <div className="event-modal-actions" style={{ marginTop: 20 }}>
+                            <button
+                                className="button button-secondary"
+                                type="button"
+                                onClick={() => setActiveEventParticipants(null)}
+                            >
+                                Close Roster
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            )}
+        </div>
+    );
 }
 
 export default OrganiserDashboard;

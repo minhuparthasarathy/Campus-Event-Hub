@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Search, Calendar, Users, AlertCircle, Clock, Sparkles, Filter, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
 import { isCertificateProvided } from '../utils/eventCertificates';
 
-function StudentDashboard({ addNotification }){
+function StudentDashboard({ addNotification }) {
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -78,58 +78,103 @@ function StudentDashboard({ addNotification }){
 
     const getEventRegistrationCount = (event) => {
         if (!event) return 0;
-        return typeof event.current_registrations === 'number' ? event.current_registrations : 0;
+        const directCount = Number(event.current_registrations);
+        if (Number.isFinite(directCount)) return directCount;
+        return 0;
     };
 
-    const isEventFull = (event) => {
-        if (!event) return false;
-        return getEventRegistrationCount(event) >= event.max_participants;
+    const isDeadlinePassed = (event) => {
+        if (!event?.registration_deadline) return false;
+        return new Date(event.registration_deadline).getTime() < Date.now();
+    };
+
+    const isCapacityFull = (event) => {
+        const maxParticipants = Number(event?.max_participants);
+        if (!Number.isFinite(maxParticipants) || maxParticipants <= 0) return false;
+        return getEventRegistrationCount(event) >= maxParticipants;
     };
 
     const getRegistrationBlockReason = (event) => {
-        if (!event) return null;
         if (isDeadlinePassed(event)) return 'DEADLINE';
-        if (isEventFull(event)) return 'CAPACITY';
+        if (isCapacityFull(event)) return 'CAPACITY';
         return null;
     };
 
+    const logRegistrationAudit = async ({ eventId, action, details }) => {
+        try {
+            await supabase
+                .from('registration_audits')
+                .insert([
+                    {
+                        event_id: eventId,
+                        student_id: userId,
+                        action,
+                        details: details || {}
+                    }
+                ]);
+        } catch (auditError) {
+            console.warn('Registration audit could not be recorded:', auditError);
+        }
+    };
+
+    const logRegistrationBlock = async (event, reason) => {
+        await logRegistrationAudit({
+            eventId: event.id,
+            action: 'REGISTRATION_BLOCKED',
+            details: {
+                reason,
+                current_registrations: getEventRegistrationCount(event),
+                max_participants: event.max_participants,
+                registration_deadline: event.registration_deadline
+            }
+        });
+    };
+
+    const loadRazorpayScript = () => {
+        return new Promise((resolve) => {
+            const script = document.createElement("script");
+            script.src = "https://checkout.razorpay.com/v1/checkout.js";
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+        });
+    };
+
     useEffect(() => {
-        const fetchUserData = async () => {
+        const initStudent = async () => {
             let activeId = userId;
             let activeEmail = email;
 
             if (!activeId) {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
-                    // Check if email is verified
                     if (!user.email_confirmed_at) {
-                        alert("Please verify your email before accessing your dashboard. Check your inbox for the verification link.");
+                        alert("Please verify your email before accessing your dashboard.");
                         navigate('/login');
                         return;
                     }
-
                     activeId = user.id;
-                    activeEmail = user.email;
                     setUserId(user.id);
-                    setEmail(user.email);
+                    activeEmail = user.email || "";
+                    setEmail(user.email || "");
                 } else {
-                    alert("Please log in to view dashboard");
+                    alert("Please log in to access the dashboard");
                     navigate('/login');
                     return;
                 }
             }
 
-            // Fetch profile name
             const { data: profile } = await supabase
                 .from('profiles')
-                .select('name')
+                .select('name, role')
                 .eq('id', activeId)
                 .single();
+
             if (profile) {
-                setName(profile.name);
+                setName(profile.name || "");
             }
 
-            // Check if student profile is completed
+            // Verify onboarding completion
             const { data: studentProfile } = await supabase
                 .from('student_profiles')
                 .select('profile_id')
@@ -148,121 +193,12 @@ function StudentDashboard({ addNotification }){
                 return;
             }
 
-            await Promise.all([fetchEvents(), fetchRegistrations(activeId)]);
+            await refreshStudentData(activeId);
             setLoading(false);
         };
-        fetchUserData();
-    }, [userId, email, navigate, fetchEvents, fetchRegistrations]);
 
-    const logRegistrationAudit = async ({ eventId, action, details = {} }) => {
-        if (!userId || !eventId) {
-            return;
-        }
-
-        try {
-            const { error } = await supabase
-                .from('registration_audit')
-                .insert([
-                    {
-                        event_id: eventId,
-                        student_id: userId,
-                        action,
-                        details
-                    }
-                ]);
-
-            if (error) {
-                console.error('Failed to write registration audit record:', error.message);
-            }
-        } catch (err) {
-            console.error('Unexpected audit logging failure:', err);
-        }
-    };
-
-    const isDeadlinePassed = (event) => {
-        if (!event?.registration_deadline) return false;
-        return new Date() > new Date(event.registration_deadline);
-    };
-
-    useEffect(() => {
-        if (loading || notificationsInitialized.current) return;
-        notificationsInitialized.current = true;
-
-        addNotification({
-            key: `student-dashboard-welcome-${userId}`,
-            type: 'success',
-            title: 'Welcome to your dashboard',
-            message: 'Explore campus events and keep track of your registrations here.'
-        });
-        if (events.some((event) => getEventRegistrationCount(event) >= event.max_participants && Number(event.max_participants) > 0)) {
-            addNotification({
-                key: `student-capacity-${userId}`,
-                type: 'warning',
-                title: 'Events at capacity',
-                message: 'One or more campus events have reached their seat limit.'
-            });
-        }
-        if (events.some((event) => {
-            if (!event.registration_deadline) return false;
-            const timeRemaining = new Date(event.registration_deadline).getTime() - Date.now();
-            return timeRemaining > 0 && timeRemaining <= 3 * 24 * 60 * 60 * 1000;
-        })) {
-            addNotification({
-                key: `student-deadline-${userId}`,
-                type: 'warning',
-                title: 'Registration deadlines approaching',
-                message: 'Some event registrations close within the next three days.'
-            });
-        }
-        registrations
-            .filter((registration) => registration.events?.date && registration.status !== 'cancelled')
-            .forEach((registration) => {
-                const event = registration.events;
-                const startsAt = new Date(`${event.date}T${event.start_time || '00:00:00'}`);
-                if (startsAt >= new Date()) {
-                    addNotification({
-                        key: `student-upcoming-${userId}-${registration.id}`,
-                        type: 'success',
-                        title: `Coming up: ${event.title}`,
-                        message: `${startsAt.toLocaleDateString(undefined, {
-                            weekday: 'long',
-                            month: 'long',
-                            day: 'numeric'
-                        })}${event.start_time ? ` at ${event.start_time}` : ''}`
-                    });
-                }
-            });
-    }, [loading, events, registrations, userId, addNotification]);
-
-    const logRegistrationBlock = async (event, reason) => {
-        const action = reason === 'DEADLINE'
-            ? 'REGISTRATION_BLOCKED_DEADLINE'
-            : 'REGISTRATION_BLOCKED_CAPACITY';
-
-        await logRegistrationAudit({
-            eventId: event.id,
-            action,
-            details: {
-                blocked_reason: reason,
-                max_participants: event.max_participants,
-                current_registrations: getEventRegistrationCount(event)
-            }
-        });
-    };
-
-    const loadRazorpayScript = () => {
-        return new Promise((resolve) => {
-            if (window.Razorpay) {
-                resolve(true);
-                return;
-            }
-            const script = document.createElement('script');
-            script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-            script.onload = () => resolve(true);
-            script.onerror = () => resolve(false);
-            document.body.appendChild(script);
-        });
-    };
+        initStudent();
+    }, [userId, navigate]);
 
     const handleRegister = async (event) => {
         const reason = getRegistrationBlockReason(event);
@@ -331,12 +267,15 @@ function StudentDashboard({ addNotification }){
                             }
                         });
                         alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
-                        addNotification({
-                            type: 'success',
-                            title: 'Registration confirmed',
-                            message: `Your registration for ${event.title} was successful.`
-                        });
+                        if (addNotification) {
+                            addNotification({
+                                type: 'success',
+                                title: 'Registration confirmed',
+                                message: `Your registration for ${event.title} was successful.`
+                            });
+                        }
                         await refreshStudentData(userId);
+                        setActiveEvent(null);
                     }
                 },
                 prefill: {
@@ -344,18 +283,13 @@ function StudentDashboard({ addNotification }){
                     email: email
                 },
                 theme: {
-                    color: "#6c63ff"
+                    color: "#8B5CF6"
                 }
             };
             const rzp = new window.Razorpay(options);
             rzp.open();
         } else {
             // Free event registration
-            console.log("DEBUG handleRegister: userId state:", userId);
-            const { data: { user } } = await supabase.auth.getUser();
-            console.log("DEBUG handleRegister: authenticated user ID:", user ? user.id : 'null');
-            console.log("DEBUG handleRegister: authenticated user email:", user ? user.email : 'null');
-
             const { error } = await supabase
                 .from('registrations')
                 .insert([
@@ -384,12 +318,15 @@ function StudentDashboard({ addNotification }){
                     }
                 });
                 alert(`Registered successfully for ${event.title}!`);
-                addNotification({
-                    type: 'success',
-                    title: 'Registration confirmed',
-                    message: `Your registration for ${event.title} was successful.`
-                });
+                if (addNotification) {
+                    addNotification({
+                        type: 'success',
+                        title: 'Registration confirmed',
+                        message: `Your registration for ${event.title} was successful.`
+                    });
+                }
                 await refreshStudentData(userId);
+                setActiveEvent(null);
             }
         }
     };
@@ -459,108 +396,158 @@ function StudentDashboard({ addNotification }){
             && matchesCertificate;
     });
 
-    return(
-        <>
-        <h2 className="dashboard-welcome">Welcome back, {name || 'User'}!</h2>
-        {activeTab === 'events' ? (
-            <>
-        <div className="search-bar">
-            <Search aria-hidden="true" />
-            <input 
-                type="text" 
-                aria-label="Search events by title or category"
-                placeholder="Search events by title or category..." 
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+    return (
+        <div className="dashboard-container">
+            {/* Header Greeting Banner */}
+            <div className="dashboard-welcome">
+                <div>
+                    <span className="section-tag">Student Portal</span>
+                    <h1 style={{ fontSize: '2rem', margin: '4px 0' }}>
+                        Welcome back, <span className="text-gradient">{name || 'Scholar'}</span>!
+                    </h1>
+                    <p style={{ margin: 0 }}>Discover campus opportunities, hackathons, and manage your registrations.</p>
+                </div>
+            </div>
+
+            {activeTab === 'events' ? (
+                <>
+                    {/* Search and Filters Section */}
+                    <div className="search-and-filters">
+                        <div className="search-bar">
+                            <Search size={20} aria-hidden="true" />
+                            <input
+                                type="text"
+                                aria-label="Search events by title or category"
+                                placeholder="Search campus events by title, domain, or technology..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="event-filters" aria-label="Filter events">
+                            <label>
+                                <span style={{ color: 'var(--text-muted)' }}>Pricing:</span>
+                                <select value={pricingFilter} onChange={(e) => setPricingFilter(e.target.value)}>
+                                    <option value="all">All pricing</option>
+                                    <option value="free">Free</option>
+                                    <option value="paid">Paid</option>
+                                </select>
+                            </label>
+
+                            <label>
+                                <span style={{ color: 'var(--text-muted)' }}>Format:</span>
+                                <select value={formatFilter} onChange={(e) => setFormatFilter(e.target.value)}>
+                                    <option value="all">All formats</option>
+                                    <option value="online">Online</option>
+                                    <option value="offline">Offline</option>
+                                </select>
+                            </label>
+
+                            <label>
+                                <span style={{ color: 'var(--text-muted)' }}>Certificate:</span>
+                                <select value={certificateFilter} onChange={(e) => setCertificateFilter(e.target.value)}>
+                                    <option value="all">All certificates</option>
+                                    <option value="provided">Certificate provided</option>
+                                    <option value="none">No certificate</option>
+                                </select>
+                            </label>
+
+                            <span style={{ marginLeft: 'auto', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+                                Showing {filteredEvents.length} events
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="dashboard-section-heading">
+                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>Available Campus Events</h2>
+                    </div>
+
+                    {loading ? (
+                        <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
+                            <p style={{ color: 'var(--text-secondary)' }}>Loading event opportunities...</p>
+                        </div>
+                    ) : filteredEvents.length === 0 ? (
+                        <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
+                            <Calendar size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
+                            <h4>No matching events found</h4>
+                            <p style={{ maxWidth: 440, margin: '8px auto 0' }}>
+                                Try broadening your search or clearing your filters to discover upcoming opportunities.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="event-grid">
+                            {filteredEvents.map(event => (
+                                <EventCard
+                                    key={event.id}
+                                    event={event}
+                                    isRegistered={registeredEventIds.includes(event.id)}
+                                    onView={() => setActiveEvent(event)}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </>
+            ) : (
+                /* Tab: Dashboard / My Registrations */
+                <>
+                    {/* Student Analytics Row */}
+                    <section className="organiser-stats" aria-label="Student registration summary">
+                        <article className="organiser-stat organiser-stat--events">
+                            <span>My Registrations</span>
+                            <strong>{registeredEventsCount}</strong>
+                        </article>
+                        <article className="organiser-stat organiser-stat--participants">
+                            <span>Available Upcoming Events</span>
+                            <strong>{activeAvailableEvents.length}</strong>
+                        </article>
+                        <article className="organiser-stat organiser-stat--deadline">
+                            <span>Deadlines Nearing (48h)</span>
+                            <strong>{deadlineNearingCount}</strong>
+                        </article>
+                    </section>
+
+                    <div className="dashboard-section-heading">
+                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>My Registered Events</h2>
+                    </div>
+
+                    {registrations.length === 0 ? (
+                        <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
+                            <CheckCircle2 size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
+                            <h4>No Active Registrations</h4>
+                            <p style={{ maxWidth: 440, margin: '8px auto 20px' }}>
+                                You have not registered for any events yet. Switch to the Events tab to browse and join!
+                            </p>
+                            <button
+                                type="button"
+                                className="button button-primary"
+                                onClick={() => navigate('/student-dashboard?tab=events')}
+                            >
+                                Browse All Events
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="event-grid">
+                            {registrations.map(reg => (
+                                reg.events
+                                    ? <EventCard key={reg.id} event={reg.events} isRegistered onView={() => setActiveEvent(reg.events)} />
+                                    : <article key={reg.id} className="event-card"><div style={{ padding: 20 }}><h3>Event unavailable</h3></div></article>
+                            ))}
+                        </div>
+                    )}
+                </>
+            )}
+
+            {/* Event Details Modal */}
+            <EventDetailsModal
+                event={activeEvent}
+                onClose={() => setActiveEvent(null)}
+                onRegister={handleRegister}
+                onWithdraw={handleWithdraw}
+                isRegistered={activeEvent ? registeredEventIds.includes(activeEvent.id) : false}
+                registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent)) : false}
             />
         </div>
-        <div className="event-filters" aria-label="Filter events">
-            <label>
-                Pricing
-                <select value={pricingFilter} onChange={(event) => setPricingFilter(event.target.value)}>
-                    <option value="all">All pricing</option>
-                    <option value="free">Free</option>
-                    <option value="paid">Paid</option>
-                </select>
-            </label>
-            <label>
-                Format
-                <select value={formatFilter} onChange={(event) => setFormatFilter(event.target.value)}>
-                    <option value="all">All formats</option>
-                    <option value="online">Online</option>
-                    <option value="offline">Offline</option>
-                </select>
-            </label>
-            <label>
-                Certificate
-                <select value={certificateFilter} onChange={(event) => setCertificateFilter(event.target.value)}>
-                    <option value="all">All certificates</option>
-                    <option value="provided">Certificate provided</option>
-                    <option value="none">No certificate</option>
-                </select>
-            </label>
-        </div>
-        <div className="info">
-            <p>Available Events: {filteredEvents.length}</p>
-        </div>
-
-        <h2 className="dashboard-section-title">Explore Events</h2>
-        {loading ? (
-            <p>Loading events...</p>
-        ) : filteredEvents.length === 0 ? (
-            <p>No new events available to explore.</p>
-        ) : (
-            <div className="event-grid">
-                {filteredEvents.map(event => (
-                    <EventCard
-                        key={event.id}
-                        event={event}
-                        isRegistered={registeredEventIds.includes(event.id)}
-                        onView={() => setActiveEvent(event)}
-                    />
-                ))}
-            </div>
-        )}
-            </>
-        ) : (
-            <>
-        <section className="organiser-stats" aria-label="Event summary">
-            <article className="organiser-stat organiser-stat--events">
-                <span>Registered Events</span>
-                <strong>{registeredEventsCount}</strong>
-            </article>
-            <article className="organiser-stat organiser-stat--participants">
-                <span>Upcoming Events</span>
-                <strong>{activeAvailableEvents.length}</strong>
-            </article>
-            <article className="organiser-stat organiser-stat--deadline">
-                <span>Deadline Nearing</span>
-                <strong>{deadlineNearingCount}</strong>
-            </article>
-        </section>
-        <h2 className="dashboard-section-title">Registered Events</h2>
-        {registrations.length === 0 ? (
-            <p>You have not registered for any events yet.</p>
-        ) : (
-            <div className="event-grid">
-                {registrations.map(reg => (
-                    reg.events
-                        ? <EventCard key={reg.id} event={reg.events} isRegistered onView={() => setActiveEvent(reg.events)} />
-                        : <article key={reg.id} className="event-card"><h3>Event unavailable</h3></article>
-                ))}
-            </div>
-        )}
-            </>
-        )}
-        <EventDetailsModal
-            event={activeEvent}
-            onClose={() => setActiveEvent(null)}
-            onRegister={handleRegister}
-            onWithdraw={handleWithdraw}
-            isRegistered={activeEvent ? registeredEventIds.includes(activeEvent.id) : false}
-            registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent)) : false}
-        />
-        </>
-    )
+    );
 }
+
 export default StudentDashboard;

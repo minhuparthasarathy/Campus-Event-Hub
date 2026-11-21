@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import { User, Phone, GraduationCap, Briefcase, Link2, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 function EditProfile() {
@@ -50,56 +51,54 @@ function EditProfile() {
                     .single();
 
                 if (error || !profile) {
-                    throw error || new Error("Profile not found");
+                    throw new Error("Unable to retrieve profile details.");
                 }
 
-                setRole(profile.role);
                 setName(profile.name || "");
                 setPhone(profile.phone || "");
+                setRole(profile.role || "");
 
                 if (profile.role === 'student') {
-                    const { data: student } = await supabase
+                    const { data: studentData } = await supabase
                         .from('student_profiles')
                         .select('*')
                         .eq('profile_id', user.id)
                         .maybeSingle();
 
-                    if (student) {
-                        setDob(student.dob || "");
+                    if (studentData) {
+                        setDob(studentData.dob || "");
                         
-                        // Map gender string to option value
-                        const genderVal = student.gender === "Male" ? "1" : student.gender === "Female" ? "2" : student.gender === "Others" ? "3" : "";
-                        setGender(genderVal);
-                        
-                        // Map dept string to option value
+                        const genderMap = { "Male": "1", "Female": "2", "Others": "3" };
+                        setGender(genderMap[studentData.gender] || "");
+
                         const deptMap = { "CSE": "1", "ECE": "2", "AIDS": "3", "AIML": "4", "IT": "5", "CSBS": "6", "BME": "7" };
-                        setDept(deptMap[student.department] || "");
-                        
-                        // Map year string to option value
+                        setDept(deptMap[studentData.department] || "");
+
                         const yearMap = { "I": "1", "II": "2", "III": "3", "IV": "4" };
-                        setYear(yearMap[student.year] || "");
-                        
-                        setRegNo(student.register_number || "");
-                        setSkills(student.skills || "");
-                        setLinkedIn(student.linkedin_url || "");
-                        setGithub(student.github_url || "");
-                        setPortfolio(student.portfolio_url || "");
+                        setYear(yearMap[studentData.year] || "");
+
+                        setRegNo(studentData.register_number || "");
+                        setSkills(studentData.skills || "");
+                        setLinkedIn(studentData.linkedin_url || "");
+                        setGithub(studentData.github_url || "");
+                        setPortfolio(studentData.portfolio_url || "");
                     }
                 } else if (profile.role === 'organiser') {
-                    const { data: organiser } = await supabase
+                    const { data: organiserData } = await supabase
                         .from('organiser_profiles')
                         .select('*')
                         .eq('profile_id', user.id)
                         .maybeSingle();
 
-                    if (organiser) {
-                        setOrgName(organiser.organization_name || "");
-                        setExperience(organiser.experience || "");
-                        setOrgNo(organiser.organiser_number || "");
+                    if (organiserData) {
+                        setOrgName(organiserData.organisation_name || organiserData.organization_name || "");
+                        setExperience(organiserData.experience !== undefined ? String(organiserData.experience) : "");
+                        setOrgNo(organiserData.organisation_number || organiserData.organiser_number || "");
                     }
                 }
             } catch (err) {
-                console.error("Failed to load profile:", err.message);
+                alert("Error loading profile: " + err.message);
+                navigate('/profile');
             } finally {
                 setLoading(false);
             }
@@ -110,42 +109,34 @@ function EditProfile() {
 
     const handleSave = async (e) => {
         e.preventDefault();
-
-        if (name.length <= 3) {
-            alert('Name must be at least 3 characters long');
-            return;
-        }
-        if (phone && phone.length !== 10) {
-            alert("A valid phone number contains 10 digits");
-            return;
-        }
-
         setSaving(true);
 
         try {
-            // 1. Update general profiles entry
+            // Update base profile
             const { error: profileError } = await supabase
                 .from('profiles')
-                .upsert({
-                    id: userId,
-                    role: role,
+                .update({
                     name,
-                    email,
                     phone
-                });
+                })
+                .eq('id', userId);
 
             if (profileError) throw profileError;
 
-            // 2. Update role-specific profile details
+            // Role specific update
             if (role === 'student') {
+                const genderMap = { "1": "Male", "2": "Female", "3": "Others" };
+                const deptMap = { "1": "CSE", "2": "ECE", "3": "AIDS", "4": "AIML", "5": "IT", "6": "CSBS", "7": "BME" };
+                const yearMap = { "1": "I", "2": "II", "3": "III", "4": "IV" };
+
                 const { error: studentError } = await supabase
                     .from('student_profiles')
                     .upsert({
                         profile_id: userId,
-                        dob: dob || null,
-                        gender: gender === "1" ? "Male" : gender === "2" ? "Female" : gender === "3" ? "Others" : null,
-                        department: dept === "1" ? "CSE" : dept === "2" ? "ECE" : dept === "3" ? "AIDS" : dept === "4" ? "AIML" : dept === "5" ? "IT" : dept === "6" ? "CSBS" : dept === "7" ? "BME" : null,
-                        year: year === "1" ? "I" : year === "2" ? "II" : year === "3" ? "III" : year === "4" ? "IV" : null,
+                        dob,
+                        gender: genderMap[gender] || gender,
+                        department: deptMap[dept] || dept,
+                        year: yearMap[year] || year,
                         register_number: regNo,
                         skills,
                         linkedin_url: linkedIn,
@@ -159,8 +150,10 @@ function EditProfile() {
                     .from('organiser_profiles')
                     .upsert({
                         profile_id: userId,
+                        organisation_name: orgName,
                         organization_name: orgName,
-                        experience: parseInt(experience) || 0,
+                        experience: parseInt(experience, 10) || 0,
+                        organisation_number: orgNo,
                         organiser_number: orgNo
                     });
 
@@ -177,119 +170,249 @@ function EditProfile() {
     };
 
     if (loading) {
-        return <p>Loading profile details...</p>;
+        return (
+            <div className="dashboard-container" style={{ textAlign: 'center', padding: '60px 24px' }}>
+                <p style={{ color: 'var(--text-secondary)' }}>Loading profile information...</p>
+            </div>
+        );
     }
 
     return (
-        <>
-        <h2>Edit Profile</h2>
-        <form onSubmit={handleSave}>
-            <h3>Basic Info</h3>
-            <label>Name:
-                <input type="text" placeholder="Enter your name" value={name} required onChange={(e) => setName(e.target.value)}/>
-            </label>
-            <br/><br/>
-            <label>Email:
-                <input type="email" value={email} readOnly disabled/>
-            </label>
-            <br/><br/>
-            <label>Phone:
-                <input type="tel" placeholder="Enter phone number" value={phone} onChange={(e) => setPhone(e.target.value)}/>
-            </label>
-            <br/><br/>
-            <label>Role:
-                <input type="text" value={role === 'student' ? 'Student' : 'Organiser'} readOnly disabled/>
-            </label>
-            <br/><br/>
+        <div className="form-page-container" style={{ maxWidth: 840 }}>
+            <div style={{ marginBottom: 20 }}>
+                <Link to="/profile" className="button button-outline" style={{ padding: '8px 18px', fontSize: '0.88rem' }}>
+                    <ArrowLeft size={16} />
+                    <span>Back to Profile</span>
+                </Link>
+            </div>
 
-            {role === 'student' && (
-                <>
-                <h3>Academic & Personal details</h3>
-                <label>DOB:
-                    <input type="date" value={dob} onChange={(e) => setDob(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>Gender:
-                    <select value={gender} onChange={(e) => setGender(e.target.value)}>
-                        <option value="">Select</option>
-                        <option value="1">Male</option>
-                        <option value="2">Female</option>
-                        <option value="3">Others</option>
-                    </select>
-                </label>
-                <br/><br/>
-                <label>Department:
-                    <select value={dept} onChange={(e) => setDept(e.target.value)}>
-                        <option value="">Select</option>
-                        <option value="1">CSE</option>
-                        <option value="2">ECE</option>
-                        <option value="3">AIDS</option>
-                        <option value="4">AIML</option>
-                        <option value="5">IT</option>
-                        <option value="6">CSBS</option>
-                        <option value="7">BME</option>
-                    </select>
-                </label>
-                <br/><br/>
-                <label>Year:
-                    <select value={year} onChange={(e) => setYear(e.target.value)}>
-                        <option value="">Select</option>
-                        <option value="1">I</option>
-                        <option value="2">II</option>
-                        <option value="3">III</option>
-                        <option value="4">IV</option>
-                    </select>
-                </label>
-                <br/><br/>
-                <label>Register number:
-                    <input type="text" placeholder="Enter register number" value={regNo} onChange={(e) => setRegNo(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>Skills:
-                    <textarea placeholder="Enter skills (comma separated)" value={skills} onChange={(e) => setSkills(e.target.value)}/>
-                </label>
-                <br/><br/>
-                
-                <h3>Social Handles</h3>
-                <label>LinkedIn:
-                    <input type="url" placeholder="Enter LinkedIn URL" value={linkedIn} onChange={(e) => setLinkedIn(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>GitHub:
-                    <input type="url" placeholder="Enter GitHub URL" value={github} onChange={(e) => setGithub(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>Portfolio:
-                    <input type="url" placeholder="Enter Portfolio URL" value={portfolio} onChange={(e) => setPortfolio(e.target.value)}/>
-                </label>
-                <br/><br/>
-                </>
-            )}
+            <div className="form-card">
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 10 }}>
+                    <div className="brand-icon-box" style={{ width: 44, height: 44 }}>
+                        <Sparkles size={22} />
+                    </div>
+                </div>
 
-            {role === 'organiser' && (
-                <>
-                <h3>Organisation Details</h3>
-                <label>Organisation/Club Name:
-                    <input type="text" placeholder="Enter organisation/club name" value={orgName} required onChange={(e) => setOrgName(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>Experience (in Years):
-                    <input type="number" placeholder="Enter years of experience" value={experience} onChange={(e) => setExperience(e.target.value)}/>
-                </label>
-                <br/><br/>
-                <label>Organiser number:
-                    <input type="text" placeholder="Enter organiser number" value={orgNo} onChange={(e) => setOrgNo(e.target.value)}/>
-                </label>
-                <br/><br/>
-                </>
-            )}
-            
-            <button type="submit" disabled={saving}>
-                {saving ? "Saving Changes..." : "Save Changes"}
-            </button>
-            <button type="button" onClick={() => navigate("/profile")} style={{marginLeft: "10px"}}>Cancel</button>
-        </form>
-        </>
+                <h2>Update Your Profile</h2>
+                <p style={{ textAlign: 'center', color: 'var(--text-secondary)', marginBottom: 28 }}>
+                    Keep your contact, academic, and organization details current.
+                </p>
+
+                <form onSubmit={handleSave}>
+                    {/* Basic Info */}
+                    <div className="form-section-title">
+                        <User size={18} />
+                        <span>Basic Information</span>
+                    </div>
+
+                    <div className="form-grid-2">
+                        <div className="form-group">
+                            <label><span>*</span>Full Name</label>
+                            <input
+                                type="text"
+                                placeholder="Enter your full name"
+                                value={name}
+                                required
+                                onChange={(e) => setName(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="form-group">
+                            <label>Phone Number</label>
+                            <input
+                                type="tel"
+                                placeholder="Enter phone number"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="form-grid-2">
+                        <div className="form-group">
+                            <label>Email Address</label>
+                            <input type="email" value={email} readOnly disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+                        </div>
+
+                        <div className="form-group">
+                            <label>Account Role</label>
+                            <input type="text" value={role === 'student' ? 'Student Scholar' : 'Campus Organiser'} readOnly disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+                        </div>
+                    </div>
+
+                    {/* Student Specific Fields */}
+                    {role === 'student' && (
+                        <>
+                            <div className="form-section-title">
+                                <GraduationCap size={18} />
+                                <span>Academic Details</span>
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>Date of Birth</label>
+                                    <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Gender</label>
+                                    <select value={gender} onChange={(e) => setGender(e.target.value)}>
+                                        <option value="">Select Gender</option>
+                                        <option value="1">Male</option>
+                                        <option value="2">Female</option>
+                                        <option value="3">Others</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>Department</label>
+                                    <select value={dept} onChange={(e) => setDept(e.target.value)}>
+                                        <option value="">Select Department</option>
+                                        <option value="1">CSE</option>
+                                        <option value="2">ECE</option>
+                                        <option value="3">AIDS</option>
+                                        <option value="4">AIML</option>
+                                        <option value="5">IT</option>
+                                        <option value="6">CSBS</option>
+                                        <option value="7">BME</option>
+                                    </select>
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Year of Study</label>
+                                    <select value={year} onChange={(e) => setYear(e.target.value)}>
+                                        <option value="">Select Year</option>
+                                        <option value="1">Year I</option>
+                                        <option value="2">Year II</option>
+                                        <option value="3">Year III</option>
+                                        <option value="4">Year IV</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>Register Number</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Enter register number"
+                                        value={regNo}
+                                        onChange={(e) => setRegNo(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Skills / Interests</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. React, Python, Cloud"
+                                        value={skills}
+                                        onChange={(e) => setSkills(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="form-section-title">
+                                <Link2 size={18} />
+                                <span>Professional Links</span>
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>LinkedIn URL</label>
+                                    <input
+                                        type="url"
+                                        placeholder="https://linkedin.com/in/..."
+                                        value={linkedIn}
+                                        onChange={(e) => setLinkedIn(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>GitHub URL</label>
+                                    <input
+                                        type="url"
+                                        placeholder="https://github.com/..."
+                                        value={github}
+                                        onChange={(e) => setGithub(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Portfolio Website</label>
+                                <input
+                                    type="url"
+                                    placeholder="https://yourportfolio.dev"
+                                    value={portfolio}
+                                    onChange={(e) => setPortfolio(e.target.value)}
+                                />
+                            </div>
+                        </>
+                    )}
+
+                    {/* Organiser Specific Fields */}
+                    {role === 'organiser' && (
+                        <>
+                            <div className="form-section-title">
+                                <Briefcase size={18} />
+                                <span>Organisation Details</span>
+                            </div>
+
+                            <div className="form-group">
+                                <label><span>*</span>Organisation / Club Name</label>
+                                <input
+                                    type="text"
+                                    placeholder="Enter organisation or club name"
+                                    value={orgName}
+                                    required
+                                    onChange={(e) => setOrgName(e.target.value)}
+                                />
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>Experience (in Years)</label>
+                                    <input
+                                        type="number"
+                                        placeholder="Years of experience"
+                                        value={experience}
+                                        onChange={(e) => setExperience(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Organiser / Registration ID</label>
+                                    <input
+                                        type="text"
+                                        placeholder="Enter organiser ID"
+                                        value={orgNo}
+                                        onChange={(e) => setOrgNo(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    <div className="form-actions-row">
+                        <Link to="/profile" className="button button-secondary">
+                            Cancel
+                        </Link>
+                        <button
+                            type="submit"
+                            className="button button-primary"
+                            disabled={saving}
+                            style={{ padding: '14px 36px' }}
+                        >
+                            <span>{saving ? "Saving Changes..." : "Save Profile"}</span>
+                            {!saving && <ArrowRight size={18} />}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     );
 }
 

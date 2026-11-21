@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { Pencil } from 'lucide-react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { Pencil, Calendar, Clock, MapPin, User, AlertCircle, Users, Award, ShieldCheck, ArrowLeft, DollarSign } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
 import { formatEventRevenue } from '../utils/eventRevenue';
 import { isCertificateProvided } from '../utils/eventCertificates';
 
-function EventDetailsfororganiser(){
+function EventDetailsfororganiser() {
     const navigate = useNavigate();
     const location = useLocation();
-    
+
     // Read event ID from query parameters
     const queryParams = new URLSearchParams(location.search);
     const eventId = queryParams.get('id');
@@ -48,80 +48,138 @@ function EventDetailsfororganiser(){
         fetchEventDetails();
     }, [eventId, navigate]);
 
-    const HandleDelete = async () => {
-        const isConfirmed = confirm("Are you sure you want to delete this event? This action cannot be undone.");
-        if (isConfirmed) {
-            try {
-                const { error } = await supabase
-                    .from('events')
-                    .delete()
-                    .eq('id', eventId);
-
-                if (error) throw error;
-
-                alert("Event Deleted Successfully!");
-                navigate('/organiserDashboard');
-            } catch (err) {
-                alert("Failed to delete event: " + err.message);
-            }
-        }
-    };
-
-    const HandleEdit = () => {
-        navigate(`/editEvent?id=${eventId}`);
-    };
-
     if (loading) {
-        return <p>Loading event details...</p>;
+        return (
+            <div className="dashboard-container" style={{ textAlign: 'center', padding: '60px 24px' }}>
+                <p style={{ color: 'var(--text-secondary)' }}>Loading event analytics...</p>
+            </div>
+        );
     }
 
-    if (!event) {
-        return <p>Event not found.</p>;
-    }
+    if (!event) return null;
 
-    const seatsLeft = Math.max(0, event.max_participants - (parseInt(event.current_registrations, 10) || 0));
-    return(
-        <>
-            <h2>Event Details</h2>
-            <h4>Event: {event.title}</h4>
-            {isCertificateProvided(event) && (
-                <span className="event-badge certificate-provided-badge">Certificate Provided</span>
-            )}
-            <p><strong>Category:</strong> {event.category}</p>
-            <p><strong>Mode:</strong> {event.mode}</p>
-            <p><strong>Venue:</strong> {event.venue}</p>
+    const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
+    const isPaid = event.type === 'paid' && Number(event.price) > 0;
 
-            <h3>Info About Event</h3>
-            <p><strong>Date:</strong> {event.date}</p>
-            <p><strong>Time:</strong> {event.start_time} - {event.end_time}</p>
-            <p><strong>Clubs:</strong> {event.clubs || "N/A"}</p>
-            <p><strong>Contact Email:</strong> {event.contact_email}</p>
-            <p><strong>Contact Phone:</strong> {event.contact_phone}</p>
-            <p><strong>Entry Type:</strong> {event.type === 'paid' ? `Paid (Rs. ${event.price})` : 'Free'}</p>
-            <p><strong>Certificate Available:</strong> {isCertificateProvided(event) ? "Yes" : "No"}</p>
+    return (
+        <div className="dashboard-container" style={{ maxWidth: 960 }}>
+            {/* Back Navigation & Action Bar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+                <Link to="/organiserDashboard" className="button button-outline" style={{ padding: '8px 18px', fontSize: '0.88rem' }}>
+                    <ArrowLeft size={16} />
+                    <span>Back to Cockpit</span>
+                </Link>
 
-            <p><strong>About The Event:</strong> {event.description}</p>
-
-            <div>
-                <p><strong>Event Banner:</strong></p>
-                <img src={getEventImage(event)} alt={`${event.title} banner`} style={{maxWidth: "300px", height: "auto", borderRadius: "5px"}}/>
-                <br/><br/>
+                <button
+                    className="button button-primary"
+                    type="button"
+                    onClick={() => navigate(`/editEvent?id=${event.id}`)}
+                    style={{ padding: '8px 20px', fontSize: '0.88rem' }}
+                >
+                    <Pencil size={16} />
+                    <span>Edit This Event</span>
+                </button>
             </div>
 
-            <h3>Registration Stats</h3>
-            <p><strong>Total Registrations:</strong> {parseInt(event.current_registrations, 10) || 0}</p>
-            <p><strong>Max Limit:</strong> {event.max_participants}</p>
-            <p><strong>Seats Left:</strong> {seatsLeft}</p>
-            <p><strong>Revenue:</strong> {formatEventRevenue(event)}</p>
-            <br/>
+            <article className="glass-card" style={{ overflow: 'hidden', padding: 0 }}>
+                {/* Hero Banner */}
+                <div style={{ width: '100%', height: 300, position: 'relative', overflow: 'hidden' }}>
+                    <img
+                        src={getEventImage(event)}
+                        alt={`${event.title} banner`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    <div style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'linear-gradient(to top, rgba(22, 15, 44, 0.95) 0%, rgba(22, 15, 44, 0.3) 60%, transparent 100%)'
+                    }} />
 
-            <button onClick={HandleDelete} style={{marginRight: "10px", backgroundColor: "#ff4d4d", color: "#fff", border: "none", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Delete Event</button>
-            <button onClick={HandleEdit} className="button button-primary event-edit-button">
-                <Pencil aria-hidden="true" size={18} />
-                Edit Event
-            </button>
-            <button onClick={() => navigate('/organiserDashboard')} style={{marginLeft: "10px", padding: "10px 15px", cursor: "pointer", borderRadius: "4px"}}>Back to Dashboard</button>
-        </>
+                    <div style={{ position: 'absolute', bottom: 24, left: 32, right: 32 }}>
+                        <div className="event-badges" style={{ marginBottom: 10 }}>
+                            <span className="event-badge">{event.category || 'General'}</span>
+                            <span className="event-badge">{event.mode || 'Format TBA'}</span>
+                            <span className="event-badge" style={{ color: isPaid ? 'var(--text-primary)' : '#4ade80' }}>
+                                {isPaid ? `Rs. ${event.price}` : 'Free'}
+                            </span>
+                            {isCertificateProvided(event) && (
+                                <span className="event-badge certificate-provided-badge">
+                                    <Award size={12} style={{ display: 'inline', marginRight: 4 }} />
+                                    Certificate Provided
+                                </span>
+                            )}
+                        </div>
+                        <h1 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.5rem)', margin: 0, color: '#FFFFFF' }}>{event.title}</h1>
+                    </div>
+                </div>
+
+                <div style={{ padding: 32 }}>
+                    {/* Revenue & Capacity Highlight Bar */}
+                    <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                        gap: 16,
+                        background: 'rgba(33, 22, 55, 0.5)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 14,
+                        padding: '18px 24px',
+                        marginBottom: 24
+                    }}>
+                        <div>
+                            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                                Total Event Revenue
+                            </span>
+                            <strong style={{ fontSize: '1.4rem', color: '#4ade80' }}>
+                                {formatEventRevenue(event)}
+                            </strong>
+                        </div>
+
+                        <div>
+                            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                                Current Registrations
+                            </span>
+                            <strong style={{ fontSize: '1.4rem', color: 'var(--text-primary)' }}>
+                                {event.current_registrations || 0} / {event.max_participants || '∞'}
+                            </strong>
+                        </div>
+
+                        <div>
+                            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                                Available Seats
+                            </span>
+                            <strong style={{ fontSize: '1.4rem', color: seatsRemaining <= 5 && seatsRemaining > 0 ? '#fbbf24' : seatsRemaining === 0 ? '#ef4444' : 'var(--text-primary)' }}>
+                                {seatsRemaining}
+                            </strong>
+                        </div>
+                    </div>
+
+                    <dl className="event-detail-list">
+                        <div>
+                            <dt><Calendar size={13} style={{ display: 'inline', marginRight: 4 }} /> Event Date</dt>
+                            <dd>{event.date || 'TBA'}</dd>
+                        </div>
+                        <div>
+                            <dt><Clock size={13} style={{ display: 'inline', marginRight: 4 }} /> Timing</dt>
+                            <dd>{event.start_time || 'TBA'}{event.end_time ? ` - ${event.end_time}` : ''}</dd>
+                        </div>
+                        <div>
+                            <dt><MapPin size={13} style={{ display: 'inline', marginRight: 4 }} /> Venue / Platform</dt>
+                            <dd>{event.venue || 'TBA'}</dd>
+                        </div>
+                        <div>
+                            <dt><AlertCircle size={13} style={{ display: 'inline', marginRight: 4 }} /> Registration Deadline</dt>
+                            <dd>{event.registration_deadline || 'Open'}</dd>
+                        </div>
+                        <div style={{ gridColumn: 'span 2' }}>
+                            <dt><ShieldCheck size={13} style={{ display: 'inline', marginRight: 4 }} /> Description & Instructions</dt>
+                            <dd style={{ lineHeight: 1.7, marginTop: 6, whiteSpace: 'pre-line' }}>
+                                {event.description || 'No description provided.'}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+            </article>
+        </div>
     );
 }
 
