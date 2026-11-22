@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom';
-import { PlusCircle, Users, Calendar, DollarSign, ArrowRight, Eye, Pencil, X, AlertTriangle, CheckCircle2, Search } from 'lucide-react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { PlusCircle, Users, Calendar, X, Search } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
@@ -20,6 +20,7 @@ function OrganiserDashboard({ addNotification }) {
     const [loading, setLoading] = useState(true);
     const [activeEvent, setActiveEvent] = useState(null);
     const notificationsInitialized = useRef(false);
+    const dashboardInitialized = useRef(false);
 
     // Participant view state
     const [activeEventParticipants, setActiveEventParticipants] = useState(null);
@@ -69,6 +70,9 @@ function OrganiserDashboard({ addNotification }) {
     }, []);
 
     useEffect(() => {
+        if (dashboardInitialized.current) return;
+        dashboardInitialized.current = true;
+
         const fetchOrganiserData = async () => {
             let activeId = userId;
             let activeEmail = "";

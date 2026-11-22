@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Moon, Sun, UserRound, X, Sparkles, Compass, Calendar, Award } from 'lucide-react';
+import { Bell, Moon, Sun, UserRound, X, Sparkles } from 'lucide-react';
 
 function Navbar({
     isDarkMode,
     onToggleTheme,
     authState,
     notifications = [],
-    notificationsReady,
     onMarkAllNotificationsAsRead,
     onMarkNotificationAsRead,
 }) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-    const [isInitialDialogOpen, setIsInitialDialogOpen] = useState(false);
-    const [hasClosedInitialDialog, setHasClosedInitialDialog] = useState(false);
-    const [initialDialogUserIdState, setInitialDialogUserIdState] = useState(null);
-    const initialDialogUserId = useRef(null);
+    const notificationMenuRef = useRef(null);
     const location = useLocation();
 
     const dashboardPath = authState?.role === 'student'
@@ -28,29 +24,26 @@ function Navbar({
     const avatarUrl = authState?.user?.user_metadata?.avatar_url
         || authState?.user?.user_metadata?.picture
         || '';
-    const isBellGlowing = hasClosedInitialDialog
-        && initialDialogUserIdState === authState?.user?.id
-        && unreadCount > 0;
 
     useEffect(() => {
-        const userId = authState?.user?.id;
-        if (!userId) {
-            initialDialogUserId.current = null;
-            return;
-        }
+        if (!isNotificationOpen) return undefined;
 
-        if (notificationsReady && initialDialogUserId.current !== userId) {
-            initialDialogUserId.current = userId;
-            setInitialDialogUserIdState(userId);
-            setHasClosedInitialDialog(false);
-            setIsInitialDialogOpen(true);
-        }
-    }, [authState?.user?.id, notificationsReady]);
+        const closeOnOutsideInteraction = (event) => {
+            if (!notificationMenuRef.current?.contains(event.target)) {
+                setIsNotificationOpen(false);
+            }
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setIsNotificationOpen(false);
+        };
 
-    const closeInitialDialog = () => {
-        setIsInitialDialogOpen(false);
-        setHasClosedInitialDialog(true);
-    };
+        document.addEventListener('mousedown', closeOnOutsideInteraction);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('mousedown', closeOnOutsideInteraction);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [isNotificationOpen]);
 
     return (
         <header className={`app-header${dashboardPath ? ' app-header--dashboard' : ''}`}>
@@ -106,10 +99,10 @@ function Navbar({
                 {/* Notifications Drawer (for authenticated users) */}
                 {authState?.user ? (
                     <>
-                        <div className="notification-menu">
+                        <div className="notification-menu" ref={notificationMenuRef}>
                             <button
                                 type="button"
-                                className={`icon-button notification-toggle${isBellGlowing ? ' notification-toggle--glowing' : ''}`}
+                                className="icon-button notification-toggle"
                                 onClick={() => setIsNotificationOpen((open) => !open)}
                                 aria-label={`Notifications${unreadCount ? ` (${unreadCount} unread)` : ''}`}
                                 aria-expanded={isNotificationOpen}
@@ -195,43 +188,6 @@ function Navbar({
                     </>
                 )}
             </div>
-
-            {/* Notification Summary Dialog */}
-            {isInitialDialogOpen
-                && notificationsReady
-                && initialDialogUserIdState === authState?.user?.id && (
-                <div className="notification-summary-backdrop">
-                    <section
-                        className="notification-summary-dialog"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="notification-summary-title"
-                        aria-describedby="notification-summary-message"
-                    >
-                        <button
-                            type="button"
-                            className="notification-summary-close"
-                            onClick={closeInitialDialog}
-                            aria-label="Close notification summary"
-                            title="Close notification summary"
-                        >
-                            <X aria-hidden="true" size={18} />
-                        </button>
-                        <h2 id="notification-summary-title" style={{ marginBottom: '10px' }}>Notification Center</h2>
-                        <p id="notification-summary-message" style={{ marginBottom: '24px' }}>
-                            You have <strong style={{ color: 'var(--accent-magenta)' }}>{unreadCount}</strong> unread {unreadCount === 1 ? 'notification' : 'notifications'}.
-                        </p>
-                        <button
-                            type="button"
-                            className="button button-primary notification-summary-action"
-                            style={{ width: '100%' }}
-                            onClick={closeInitialDialog}
-                        >
-                            Review Notifications
-                        </button>
-                    </section>
-                </div>
-            )}
         </header>
     );
 }

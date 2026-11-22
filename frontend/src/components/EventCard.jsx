@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, MapPin, Award, Tag, Users, ArrowRight } from 'lucide-react';
+import { Calendar, MapPin, Award, Tag, ArrowRight } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
 import { formatEventRevenue } from '../utils/eventRevenue';
 import { isCertificateProvided } from '../utils/eventCertificates';
@@ -76,4 +76,4 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
     );
 }
 
-export default EventCard;
+export default React.memo(EventCard);
