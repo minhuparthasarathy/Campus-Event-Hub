@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { Search, Calendar, Users, AlertCircle, Clock, Sparkles, Filter, CheckCircle2 } from 'lucide-react';
+import { Search, Calendar, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
@@ -25,16 +25,19 @@ function StudentDashboard({ addNotification }) {
     const [certificateFilter, setCertificateFilter] = useState('all');
     const [loading, setLoading] = useState(true);
     const [activeEvent, setActiveEvent] = useState(null);
-    const notificationsInitialized = useRef(false);
+    const dashboardInitialized = useRef(false);
+    const now = new Date();
 
     const fetchEvents = useCallback(async () => {
         const { data, error } = await supabase
             .from('events')
             .select('*')
             .order('date', { ascending: true });
-        if (!error && data) {
-            setEvents(data);
+        if (error) {
+            console.error('Failed to load student events:', error.message);
+            return [];
         }
+        return data || [];
     }, []);
 
     const fetchRegistrations = useCallback(async (studentId) => {
@@ -44,37 +47,29 @@ function StudentDashboard({ addNotification }) {
             .eq('student_id', studentId);
         if (registrationError) {
             console.error('Failed to load student registrations:', registrationError.message);
-            return;
+            return { activeRegistrations: [], eventIds: [] };
         }
 
         const activeRegistrations = (registrationData || []).filter(
             (registration) => registration.status !== 'cancelled'
         );
         const eventIds = [...new Set(activeRegistrations.map((registration) => registration.event_id).filter(Boolean))];
-        let eventsById = new Map();
+        return { activeRegistrations, eventIds };
+    }, []);
 
-        if (eventIds.length > 0) {
-            const { data: eventData, error: eventError } = await supabase
-                .from('events')
-                .select('*')
-                .in('id', eventIds);
-            if (eventError) {
-                console.error('Failed to load events for student registrations:', eventError.message);
-                return;
-            }
-            eventsById = new Map((eventData || []).map((event) => [event.id, event]));
-        }
-
-        setRegistrations(activeRegistrations.map((registration) => ({
+    const refreshStudentData = useCallback(async (studentId) => {
+        const [eventData, registrationData] = await Promise.all([
+            fetchEvents(),
+            fetchRegistrations(studentId)
+        ]);
+        const eventsById = new Map((eventData || []).map((event) => [event.id, event]));
+        setEvents(eventData);
+        setRegistrations(registrationData.activeRegistrations.map((registration) => ({
             ...registration,
             events: eventsById.get(registration.event_id) || null
         })));
-        setRegisteredEventIds(eventIds);
-    }, []);
-
-    const refreshStudentData = async (studentId) => {
-        await Promise.all([fetchEvents(), fetchRegistrations(studentId)]);
-    };
+        setRegisteredEventIds(registrationData.eventIds);
+    }, [fetchEvents, fetchRegistrations]);
 
     const getEventRegistrationCount = (event) => {
         if (!event) return 0;
@@ -85,7 +80,7 @@ function StudentDashboard({ addNotification }) {
 
     const isDeadlinePassed = (event) => {
         if (!event?.registration_deadline) return false;
-        return new Date(event.registration_deadline).getTime() < Date.now();
+        return new Date(event.registration_deadline).getTime() < now.getTime();
     };
 
     const isCapacityFull = (event) => {
@@ -141,6 +136,9 @@ function StudentDashboard({ addNotification }) {
     };
 
     useEffect(() => {
+        if (dashboardInitialized.current) return;
+        dashboardInitialized.current = true;
+
         const initStudent = async () => {
             let activeId = userId;
             let activeEmail = email;
@@ -198,7 +196,7 @@ function StudentDashboard({ addNotification }) {
         };
 
         initStudent();
-    }, [userId, navigate]);
+    }, [userId, email, navigate, refreshStudentData]);
 
     const handleRegister = async (event) => {
         const reason = getRegistrationBlockReason(event);
@@ -353,7 +351,6 @@ function StudentDashboard({ addNotification }) {
         }
     };
 
-    const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const activeAvailableEvents = events.filter((event) => (
         String(event.status || 'published').toLowerCase() === 'published'

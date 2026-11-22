@@ -23,7 +23,6 @@ import EditEvent from './pages/editEvent';
 
 function App(){
 const [authState, setAuthState] = useState({ user: null, role: null, loading: true });
-const [notificationsLoadedUserId, setNotificationsLoadedUserId] = useState(null);
 const [notifications, setNotifications] = useState(() => {
   const cachedNotifications = sessionStorage.getItem('campus-event-hub-notifications');
   if (!cachedNotifications) return [];
@@ -43,6 +42,10 @@ const [isDarkMode, setIsDarkMode] = useState(() => {
 const visibleNotifications = authState.loading || !authState.user
   ? []
   : notifications.filter((notification) => notification.ownerId === authState.user.id);
+
+const toggleTheme = useCallback(() => {
+  setIsDarkMode((darkMode) => !darkMode);
+}, []);
 
 const addNotification = useCallback(({ type, title, message, key }) => {
   const notification = {
@@ -146,8 +149,6 @@ useEffect(() => {
     } else if (isActive) {
       (data || []).forEach(addDatabaseNotification);
     }
-
-    if (isActive) setNotificationsLoadedUserId(userId);
   };
 
   loadNotifications();
@@ -243,10 +244,9 @@ return(
     <BackgroundEffects />
     <Navbar
       isDarkMode={isDarkMode}
-      onToggleTheme={() => setIsDarkMode((darkMode) => !darkMode)}
+      onToggleTheme={toggleTheme}
       authState={authState}
       notifications={visibleNotifications}
-      notificationsReady={notificationsLoadedUserId === authState.user?.id}
       onMarkAllNotificationsAsRead={markAllNotificationsAsRead}
       onMarkNotificationAsRead={markNotificationAsRead}
     />

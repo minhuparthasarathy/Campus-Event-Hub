@@ -676,7 +676,7 @@ textarea {
   top: calc(100% + 14px);
   right: -10px;
   width: 360px;
-  max-width: 90vw;
+  max-width: calc(100vw - 32px);
   background: rgba(22, 15, 44, 0.94);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
@@ -1852,9 +1852,23 @@ textarea {
     width: calc(100% - 24px);
     margin: 10px auto;
     padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
   .primary-navigation {
-    display: none;
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  .primary-navigation a {
+    flex: 1;
+    text-align: center;
+  }
+  .navbar-actions {
+    gap: 8px;
+  }
+  .notification-drawer {
+    right: -52px;
   }
   .hero-title {
     font-size: 2.2rem;
@@ -1880,5 +1894,22 @@ textarea {
   }
   .auth-card, .form-card {
     padding: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-title {
+    display: none;
+  }
+  .primary-navigation a {
+    padding: 8px 10px;
+  }
+  .navbar-actions {
+    gap: 6px;
+  }
+  .icon-button,
+  .profile-link {
+    width: 38px;
+    height: 38px;
   }
 }
