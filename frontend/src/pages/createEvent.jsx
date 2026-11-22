@@ -187,7 +187,8 @@ function CreateEvent() {
                         type: type === "1" ? "free" : "paid",
                         price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
                         certificate_provided: certificate === "1",
-                        certificate_available: certificate === "1"
+                        certificate_available: certificate === "1",
+                        status: "published"
                     }
                 ]);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 import BackgroundEffects from './components/BackgroundEffects';
 import Home from "./pages/home";
@@ -22,6 +22,7 @@ import EditEvent from './pages/editEvent';
 
 
 function App(){
+const navigate = useNavigate();
 const [authState, setAuthState] = useState({ user: null, role: null, loading: true });
 const [notifications, setNotifications] = useState(() => {
   const cachedNotifications = sessionStorage.getItem('campus-event-hub-notifications');
@@ -46,6 +47,17 @@ const visibleNotifications = authState.loading || !authState.user
 const toggleTheme = useCallback(() => {
   setIsDarkMode((darkMode) => !darkMode);
 }, []);
+
+const handleLogout = useCallback(async () => {
+  const { error } = await supabase.auth.signOut();
+  setAuthState({ user: null, role: null, loading: false });
+  setNotifications([]);
+  sessionStorage.removeItem('campus-event-hub-notifications');
+  if (error) {
+    console.error('Failed to sign out:', error.message);
+  }
+  navigate('/login', { replace: true });
+}, [navigate]);
 
 const addNotification = useCallback(({ type, title, message, key }) => {
   const notification = {
@@ -249,6 +261,7 @@ return(
       notifications={visibleNotifications}
       onMarkAllNotificationsAsRead={markAllNotificationsAsRead}
       onMarkNotificationAsRead={markNotificationAsRead}
+      onLogout={handleLogout}
     />
     {!isSupabaseConfigured && (
       <aside
@@ -289,7 +302,7 @@ return(
   <Route path='/studentform' element={<Studentform/>}/>
   <Route path='/organiserform' element={<Organiserform/>}/>
   <Route path='/createEvent' element={<CreateEvent/>}/>
-  <Route path='/profile' element={<Profile/>}/>
+  <Route path='/profile' element={<Profile onLogout={handleLogout}/>}/>
   <Route path='/editProfile' element={<EditProfile/>}/>
   <Route path='/*' element={<NotFound/>}/>
   <Route path='/resetPassword' element={<ResetPassword/>}/>

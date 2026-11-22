@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Bell, Moon, Sun, UserRound, X, Sparkles } from 'lucide-react';
+import { Bell, LogOut, Moon, Sun, UserRound, X, Sparkles } from 'lucide-react';
 
 function Navbar({
     isDarkMode,
@@ -9,9 +9,12 @@ function Navbar({
     notifications = [],
     onMarkAllNotificationsAsRead,
     onMarkNotificationAsRead,
+    onLogout,
 }) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+    const [isProfileOpen, setIsProfileOpen] = useState(false);
     const notificationMenuRef = useRef(null);
+    const profileMenuRef = useRef(null);
     const location = useLocation();
 
     const dashboardPath = authState?.role === 'student'
@@ -44,6 +47,26 @@ function Navbar({
             document.removeEventListener('keydown', closeOnEscape);
         };
     }, [isNotificationOpen]);
+
+    useEffect(() => {
+        if (!isProfileOpen) return undefined;
+
+        const closeOnOutsideInteraction = (event) => {
+            if (!profileMenuRef.current?.contains(event.target)) {
+                setIsProfileOpen(false);
+            }
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setIsProfileOpen(false);
+        };
+
+        document.addEventListener('mousedown', closeOnOutsideInteraction);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('mousedown', closeOnOutsideInteraction);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [isProfileOpen]);
 
     return (
         <header className={`app-header${dashboardPath ? ' app-header--dashboard' : ''}`}>
@@ -168,13 +191,49 @@ function Navbar({
                         </div>
 
                         {/* Profile Avatar */}
-                        <Link className="profile-link" to="/profile" aria-label="Go to profile" title="Profile">
-                            {avatarUrl ? (
-                                <img className="profile-avatar" src={avatarUrl} alt="User Avatar" />
-                            ) : (
-                                <UserRound aria-hidden="true" size={19} />
+                        <div className="profile-menu" ref={profileMenuRef}>
+                            <button
+                                type="button"
+                                className="profile-link"
+                                onClick={() => setIsProfileOpen((open) => !open)}
+                                aria-label="Open profile menu"
+                                aria-expanded={isProfileOpen}
+                                aria-controls="profile-dropdown"
+                                title="Profile"
+                            >
+                                {avatarUrl ? (
+                                    <img className="profile-avatar" src={avatarUrl} alt="" />
+                                ) : (
+                                    <UserRound aria-hidden="true" size={19} />
+                                )}
+                            </button>
+
+                            {isProfileOpen && (
+                                <div className="profile-dropdown" id="profile-dropdown" role="menu">
+                                    <Link
+                                        to="/profile"
+                                        className="profile-dropdown-item"
+                                        role="menuitem"
+                                        onClick={() => setIsProfileOpen(false)}
+                                    >
+                                        <UserRound aria-hidden="true" size={16} />
+                                        <span>View Profile</span>
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        className="profile-dropdown-item profile-dropdown-logout"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setIsProfileOpen(false);
+                                            onLogout();
+                                        }}
+                                    >
+                                        <LogOut aria-hidden="true" size={16} />
+                                        <span>Logout</span>
+                                    </button>
+                                </div>
                             )}
-                        </Link>
+                        </div>
                     </>
                 ) : (
                     /* Public Auth CTAs */

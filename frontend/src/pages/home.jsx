@@ -24,8 +24,11 @@ function Home() {
     const navigate = useNavigate();
     const [featuredEvents, setFeaturedEvents] = useState([]);
     const [loadingEvents, setLoadingEvents] = useState(true);
+    const [featuredEventsError, setFeaturedEventsError] = useState("");
     const [activeEvent, setActiveEvent] = useState(null);
     const [activeCategoryTab, setActiveCategoryTab] = useState('all');
+    const [availabilityNow] = useState(() => new Date());
+    const [availabilityToday] = useState(() => new Date().toISOString().slice(0, 10));
     const [stats, setStats] = useState({
         totalEvents: '26+',
         totalRegistrations: '1,200+',
@@ -42,15 +45,21 @@ function Home() {
                     .order('date', { ascending: true })
                     .limit(6);
 
-                if (!error && data && data.length > 0) {
+                if (error) {
+                    setFeaturedEventsError(error.message);
+                    setFeaturedEvents([]);
+                } else if (data && data.length > 0) {
                     setFeaturedEvents(data);
                     setStats(prev => ({
                         ...prev,
                         totalEvents: `${data.length}+`
                     }));
+                } else {
+                    setFeaturedEvents([]);
                 }
             } catch (err) {
-                console.log('Using default sample events preview');
+                setFeaturedEventsError(err instanceof Error ? err.message : 'Unable to load featured events.');
+                setFeaturedEvents([]);
             } finally {
                 setLoadingEvents(false);
             }
@@ -61,6 +70,14 @@ function Home() {
 
     // Filter events based on selected category tab
     const filteredEvents = featuredEvents.filter(event => {
+        const deadlinePassed = event.registration_deadline
+            && new Date(event.registration_deadline).getTime() < availabilityNow.getTime();
+        const maxParticipants = Number(event.max_participants);
+        const currentRegistrations = Number(event.current_registrations) || 0;
+        const capacityFull = Number.isFinite(maxParticipants) && maxParticipants > 0
+            && currentRegistrations >= maxParticipants;
+        if (deadlinePassed || capacityFull) return false;
+        if (event.date && event.date < availabilityToday) return false;
         if (activeCategoryTab === 'all') return true;
         if (activeCategoryTab === 'hackathons') return (event.category || '').toLowerCase().includes('hackathon');
         if (activeCategoryTab === 'workshops') return (event.category || '').toLowerCase().includes('workshop') || (event.category || '').toLowerCase().includes('tech');
@@ -258,6 +275,14 @@ function Home() {
 
                 {loadingEvents ? (
                     <p style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>Loading events...</p>
+                ) : featuredEventsError ? (
+                    <div className="glass-card" style={{ padding: 40, textAlign: 'center' }}>
+                        <Calendar size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
+                        <h4 style={{ marginBottom: 6 }}>Unable to load featured events</h4>
+                        <p style={{ maxWidth: 440, margin: '0 auto' }}>
+                            Please refresh the page and try again.
+                        </p>
+                    </div>
                 ) : filteredEvents.length > 0 ? (
                     <div className="event-grid">
                         {filteredEvents.map(event => (

@@ -26,6 +26,7 @@
   --border-light: rgba(255, 255, 255, 0.15);
   --border-focus: rgba(168, 85, 247, 0.60);
   --border-glow: rgba(236, 123, 250, 0.40);
+  --border-hover: rgba(236, 123, 250, 0.40);
 
   /* Gradients */
   --gradient-cta: linear-gradient(110deg, #6538F5 0%, #A855F7 50%, #EC7BFA 100%);
@@ -56,17 +57,25 @@
   --transition-normal: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Light Mode Overrides (Refined dark-violet hybrid to maintain brand aesthetic) */
+/* Light Mode Overrides */
 [data-theme="light"] {
-  --bg-primary: #140F27;
-  --bg-secondary: #1B1435;
-  --card-bg: rgba(38, 26, 64, 0.75);
-  --card-bg-solid: #271A42;
-  --surface-elevated: #322154;
-  --text-primary: #F8F5FF;
-  --text-secondary: #C8BFD7;
-  --text-muted: #9588A3;
-  --border: rgba(255, 255, 255, 0.12);
+  --bg-primary: #F7F5FF;
+  --bg-secondary: #EFECFA;
+  --card-bg: rgba(255, 255, 255, 0.92);
+  --card-bg-solid: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --surface-hover: #F2EEFC;
+  --text-primary: #241A38;
+  --text-secondary: #625778;
+  --text-muted: #817795;
+  --text-highlight: #241A38;
+  --border: rgba(76, 51, 115, 0.14);
+  --border-light: rgba(76, 51, 115, 0.20);
+  --border-hover: rgba(139, 92, 246, 0.48);
+  --gradient-card: linear-gradient(135deg, rgba(139, 92, 246, 0.04) 0%, rgba(236, 123, 250, 0.02) 100%);
+  --glass-shadow: 0 10px 28px -8px rgba(76, 51, 115, 0.18), 0 0 0 1px rgba(76, 51, 115, 0.06);
+  --glass-shadow-hover: 0 18px 38px -10px rgba(139, 92, 246, 0.28), 0 0 0 1px rgba(139, 92, 246, 0.18);
+  color-scheme: light;
 }
 
 /* ==========================================================================
@@ -83,6 +92,11 @@ html {
   font-size: 16px;
   scroll-behavior: smooth;
   color-scheme: dark;
+}
+
+[data-theme="light"] html,
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {
@@ -634,6 +648,57 @@ textarea {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.profile-menu {
+  position: relative;
+}
+
+.profile-link {
+  padding: 0;
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: 190px;
+  padding: 8px;
+  background: var(--card-bg-solid);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 40px rgba(16, 11, 32, 0.35);
+  z-index: 200;
+  animation: dropdownIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.profile-dropdown-item {
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.profile-dropdown-item:hover {
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--primary-violet);
+}
+
+.profile-dropdown-logout {
+  color: #dc2626;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  margin-top: 4px;
 }
 
 /* Notifications Bell & Drawer */
@@ -1404,6 +1469,13 @@ textarea {
   box-shadow: none;
 }
 
+.clear-event-filters {
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+}
+
 /* ==========================================================================
    DASHBOARD METRICS & SECTIONS
    ========================================================================== */
@@ -1700,8 +1772,21 @@ textarea {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  flex-shrink: 0;
+  overflow: hidden;
   transition: all var(--transition-fast);
   z-index: 10;
+}
+
+.event-modal-close svg,
+.notification-summary-close svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.5;
+  pointer-events: none;
 }
 
 .event-modal-close:hover,
@@ -1826,6 +1911,112 @@ textarea {
 
 .participant-table tr:hover td {
   background: rgba(139, 92, 246, 0.08);
+}
+
+/* ==========================================================================
+   LIGHT THEME COMPONENT OVERRIDES
+   ========================================================================== */
+
+[data-theme="light"] body,
+[data-theme="light"] .app-layout {
+  background: var(--bg-primary);
+}
+
+[data-theme="light"] .ambient-grid {
+  background-image:
+    linear-gradient(rgba(139, 92, 246, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139, 92, 246, 0.055) 1px, transparent 1px);
+}
+
+[data-theme="light"] .app-header,
+[data-theme="light"] .notification-drawer,
+[data-theme="light"] .profile-dropdown,
+[data-theme="light"] .event-modal,
+[data-theme="light"] .glass-panel {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 12px 32px rgba(76, 51, 115, 0.12);
+}
+
+[data-theme="light"] .glass-card,
+[data-theme="light"] .event-card,
+[data-theme="light"] .organiser-stat,
+[data-theme="light"] .hero-stat-card,
+[data-theme="light"] .home-capability-group,
+[data-theme="light"] .feature-box,
+[data-theme="light"] .notification-drawer-item {
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: var(--glass-shadow);
+}
+
+[data-theme="light"] .primary-navigation,
+[data-theme="light"] .icon-button,
+[data-theme="light"] .profile-link,
+[data-theme="light"] .event-badge,
+[data-theme="light"] .event-modal-close,
+[data-theme="light"] .notification-summary-close {
+  background: rgba(139, 92, 246, 0.055);
+}
+
+[data-theme="light"] input[type="text"],
+[data-theme="light"] input[type="email"],
+[data-theme="light"] input[type="password"],
+[data-theme="light"] input[type="tel"],
+[data-theme="light"] input[type="date"],
+[data-theme="light"] input[type="time"],
+[data-theme="light"] input[type="number"],
+[data-theme="light"] input[type="url"],
+[data-theme="light"] select,
+[data-theme="light"] textarea {
+  background: #FFFFFF;
+  color: var(--text-primary);
+}
+
+[data-theme="light"] input:focus,
+[data-theme="light"] select:focus,
+[data-theme="light"] textarea:focus {
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.16);
+}
+
+[data-theme="light"] select {
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23625778' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+}
+
+[data-theme="light"] .button-secondary,
+[data-theme="light"] .btn-secondary {
+  background: #FFFFFF;
+  border-color: var(--border);
+  color: var(--text-primary) !important;
+}
+
+[data-theme="light"] .button-secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  box-shadow: 0 6px 18px rgba(76, 51, 115, 0.12);
+}
+
+[data-theme="light"] .participant-table th {
+  background: #F1EDFA;
+}
+
+[data-theme="light"] .participant-table td {
+  border-bottom-color: rgba(76, 51, 115, 0.08);
+}
+
+[data-theme="light"] .participant-table tr:hover td {
+  background: rgba(139, 92, 246, 0.06);
+}
+
+[data-theme="light"] .event-card-image::after,
+[data-theme="light"] .event-modal-backdrop {
+  background: rgba(36, 26, 56, 0.28);
+}
+
+[data-theme="light"] .event-card-image::after {
+  background: linear-gradient(to top, rgba(36, 26, 56, 0.20) 0%, transparent 60%);
+}
+
+[data-theme="light"] a:hover {
+  color: var(--primary-violet);
 }
 
 /* ==========================================================================
