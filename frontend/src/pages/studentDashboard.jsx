@@ -23,7 +23,10 @@ function StudentDashboard({ addNotification }) {
     const [pricingFilter, setPricingFilter] = useState('all');
     const [formatFilter, setFormatFilter] = useState('all');
     const [certificateFilter, setCertificateFilter] = useState('all');
+    const [registrationFilter, setRegistrationFilter] = useState('all');
     const [loading, setLoading] = useState(true);
+    const [eventLoadError, setEventLoadError] = useState("");
+    const [registrationLoadError, setRegistrationLoadError] = useState("");
     const [activeEvent, setActiveEvent] = useState(null);
     const dashboardInitialized = useRef(false);
     const now = new Date();
@@ -35,9 +38,9 @@ function StudentDashboard({ addNotification }) {
             .order('date', { ascending: true });
         if (error) {
             console.error('Failed to load student events:', error.message);
-            return [];
+            return { data: [], error: error.message };
         }
-        return data || [];
+        return { data: data || [], error: "" };
     }, []);
 
     const fetchRegistrations = useCallback(async (studentId) => {
@@ -47,26 +50,38 @@ function StudentDashboard({ addNotification }) {
             .eq('student_id', studentId);
         if (registrationError) {
             console.error('Failed to load student registrations:', registrationError.message);
-            return { activeRegistrations: [], eventIds: [] };
+            return { activeRegistrations: [], eventIds: [], error: registrationError.message };
         }
 
         const activeRegistrations = (registrationData || []).filter(
-            (registration) => registration.status !== 'cancelled'
+            (registration) => (
+                String(registration.status || 'active').toLowerCase() !== 'cancelled'
+                && String(registration.payment_status || 'completed').toLowerCase() !== 'failed'
+                && String(registration.payment_status || 'completed').toLowerCase() !== 'pending'
+            )
         );
-        const eventIds = [...new Set(activeRegistrations.map((registration) => registration.event_id).filter(Boolean))];
-        return { activeRegistrations, eventIds };
+        const eventIds = [...new Set(
+            activeRegistrations
+                .map((registration) => registration.event_id)
+                .filter(Boolean)
+                .map((eventId) => String(eventId))
+        )];
+        return { activeRegistrations, eventIds, error: "" };
     }, []);
 
     const refreshStudentData = useCallback(async (studentId) => {
-        const [eventData, registrationData] = await Promise.all([
+        const [eventResult, registrationData] = await Promise.all([
             fetchEvents(),
             fetchRegistrations(studentId)
         ]);
-        const eventsById = new Map((eventData || []).map((event) => [event.id, event]));
+        const eventData = eventResult.data;
+        const eventsById = new Map((eventData || []).map((event) => [String(event.id), event]));
         setEvents(eventData);
+        setEventLoadError(eventResult.error);
+        setRegistrationLoadError(registrationData.error);
         setRegistrations(registrationData.activeRegistrations.map((registration) => ({
             ...registration,
-            events: eventsById.get(registration.event_id) || null
+            events: eventsById.get(String(registration.event_id)) || null
         })));
         setRegisteredEventIds(registrationData.eventIds);
     }, [fetchEvents, fetchRegistrations]);
@@ -88,6 +103,11 @@ function StudentDashboard({ addNotification }) {
         if (!Number.isFinite(maxParticipants) || maxParticipants <= 0) return false;
         return getEventRegistrationCount(event) >= maxParticipants;
     };
+
+    const isRegistrationClosed = (event) => (
+        isDeadlinePassed(event)
+        || isCapacityFull(event)
+    );
 
     const getRegistrationBlockReason = (event) => {
         if (isDeadlinePassed(event)) return 'DEADLINE';
@@ -352,13 +372,17 @@ function StudentDashboard({ addNotification }) {
     };
 
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const normalizedRegisteredEventIds = new Set(
+        registeredEventIds.map((eventId) => String(eventId))
+    );
     const activeAvailableEvents = events.filter((event) => (
         String(event.status || 'published').toLowerCase() === 'published'
         && event.date >= today
-        && !isDeadlinePassed(event)
+        && !isRegistrationClosed(event)
+        && !normalizedRegisteredEventIds.has(String(event.id))
     ));
     const registeredEventsCount = new Set(
-        registrations.map((registration) => registration.event_id)
+        registrations.map((registration) => String(registration.event_id))
     ).size;
     const deadlineNearingCount = activeAvailableEvents.filter((event) => {
         if (!event.registration_deadline) return false;
@@ -366,7 +390,7 @@ function StudentDashboard({ addNotification }) {
         return timeRemaining > 0 && timeRemaining <= 48 * 60 * 60 * 1000;
     }).length;
 
-    const filteredEvents = events.filter((event) => {
+    const matchesEventFilters = (event) => {
         const searchTerm = search.trim().toLowerCase();
         const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
             || (event.category || '').toLowerCase().includes(searchTerm);
@@ -384,14 +408,46 @@ function StudentDashboard({ addNotification }) {
             || (certificateFilter === 'provided' && hasCertificate)
             || (certificateFilter === 'none' && !hasCertificate);
 
-        return String(event.status || 'published').toLowerCase() === 'published'
-            && event.date >= today
-            && !isDeadlinePassed(event)
-            && matchesSearch
+        return matchesSearch
             && matchesPricing
             && matchesFormat
             && matchesCertificate;
-    });
+    };
+
+    const filteredRegisteredEvents = events.filter((event) => (
+        normalizedRegisteredEventIds.has(String(event.id))
+        && matchesEventFilters(event)
+    ));
+
+    const filteredGeneralEvents = events.filter((event) => (
+        String(event.status || 'published').toLowerCase() === 'published'
+        && event.date >= today
+        && !isRegistrationClosed(event)
+        && !normalizedRegisteredEventIds.has(String(event.id))
+        && matchesEventFilters(event)
+    ));
+
+    const hasActiveFilters = search.trim() !== ""
+        || pricingFilter !== 'all'
+        || formatFilter !== 'all'
+        || certificateFilter !== 'all'
+        || registrationFilter !== 'all';
+
+    const visibleRegisteredEvents = registrationFilter === 'not_registered'
+        ? []
+        : filteredRegisteredEvents;
+    const visibleGeneralEvents = registrationFilter === 'registered'
+        ? []
+        : filteredGeneralEvents;
+    const visibleFilteredEventCount = visibleRegisteredEvents.length + visibleGeneralEvents.length;
+
+    const clearFilters = () => {
+        setSearch("");
+        setPricingFilter("all");
+        setFormatFilter("all");
+        setCertificateFilter("all");
+        setRegistrationFilter("all");
+    };
 
     return (
         <div className="dashboard-container">
@@ -423,65 +479,153 @@ function StudentDashboard({ addNotification }) {
 
                         <div className="event-filters" aria-label="Filter events">
                             <label>
-                                <span style={{ color: 'var(--text-muted)' }}>Pricing:</span>
-                                <select value={pricingFilter} onChange={(e) => setPricingFilter(e.target.value)}>
-                                    <option value="all">All pricing</option>
+                                <span style={{ color: 'var(--text-muted)' }}>Event Type:</span>
+                                <select
+                                    aria-label="Event type"
+                                    value={pricingFilter}
+                                    onChange={(e) => setPricingFilter(e.target.value)}
+                                >
+                                    <option value="all">All</option>
                                     <option value="free">Free</option>
                                     <option value="paid">Paid</option>
                                 </select>
                             </label>
 
                             <label>
-                                <span style={{ color: 'var(--text-muted)' }}>Format:</span>
-                                <select value={formatFilter} onChange={(e) => setFormatFilter(e.target.value)}>
-                                    <option value="all">All formats</option>
-                                    <option value="online">Online</option>
-                                    <option value="offline">Offline</option>
+                                <span style={{ color: 'var(--text-muted)' }}>Registration Status:</span>
+                                <select
+                                    aria-label="Registration status"
+                                    value={registrationFilter}
+                                    onChange={(e) => setRegistrationFilter(e.target.value)}
+                                >
+                                    <option value="all">All</option>
+                                    <option value="registered">Registered</option>
+                                    <option value="not_registered">Not Registered</option>
                                 </select>
                             </label>
 
                             <label>
                                 <span style={{ color: 'var(--text-muted)' }}>Certificate:</span>
-                                <select value={certificateFilter} onChange={(e) => setCertificateFilter(e.target.value)}>
-                                    <option value="all">All certificates</option>
-                                    <option value="provided">Certificate provided</option>
-                                    <option value="none">No certificate</option>
+                                <select
+                                    aria-label="Certificate availability"
+                                    value={certificateFilter}
+                                    onChange={(e) => setCertificateFilter(e.target.value)}
+                                >
+                                    <option value="all">All</option>
+                                    <option value="provided">Certificate Available</option>
+                                    <option value="none">No Certificate</option>
                                 </select>
                             </label>
 
+                            <label>
+                                <span style={{ color: 'var(--text-muted)' }}>Event Mode:</span>
+                                <select
+                                    aria-label="Event mode"
+                                    value={formatFilter}
+                                    onChange={(e) => setFormatFilter(e.target.value)}
+                                >
+                                    <option value="all">All</option>
+                                    <option value="online">Online</option>
+                                    <option value="offline">Offline</option>
+                                </select>
+                            </label>
+
+                            <button
+                                type="button"
+                                className="button button-outline clear-event-filters"
+                                onClick={clearFilters}
+                                disabled={!hasActiveFilters}
+                            >
+                                Clear Filters
+                            </button>
+
                             <span style={{ marginLeft: 'auto', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-                                Showing {filteredEvents.length} events
+                                Showing {visibleFilteredEventCount} events
                             </span>
                         </div>
-                    </div>
-
-                    <div className="dashboard-section-heading">
-                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>Available Campus Events</h2>
                     </div>
 
                     {loading ? (
                         <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
                             <p style={{ color: 'var(--text-secondary)' }}>Loading event opportunities...</p>
                         </div>
-                    ) : filteredEvents.length === 0 ? (
+                    ) : eventLoadError ? (
                         <div className="glass-card" style={{ padding: 48, textAlign: 'center' }}>
                             <Calendar size={36} color="var(--accent-magenta)" style={{ margin: '0 auto 12px' }} />
-                            <h4>No matching events found</h4>
+                            <h4>Unable to load events</h4>
                             <p style={{ maxWidth: 440, margin: '8px auto 0' }}>
-                                Try broadening your search or clearing your filters to discover upcoming opportunities.
+                                Please refresh the page and try again.
                             </p>
                         </div>
                     ) : (
-                        <div className="event-grid">
-                            {filteredEvents.map(event => (
-                                <EventCard
-                                    key={event.id}
-                                    event={event}
-                                    isRegistered={registeredEventIds.includes(event.id)}
-                                    onView={() => setActiveEvent(event)}
-                                />
-                            ))}
-                        </div>
+                        <>
+                            {registrationFilter !== 'not_registered' && (
+                                <>
+                                    <div className="dashboard-section-heading">
+                                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>My Registered Events</h2>
+                                    </div>
+                                    {registrationLoadError ? (
+                                        <div className="glass-card" style={{ padding: 32, textAlign: 'center' }}>
+                                            <CheckCircle2 size={32} color="var(--accent-magenta)" style={{ margin: '0 auto 10px' }} />
+                                            <h4>Unable to load registrations</h4>
+                                            <p style={{ maxWidth: 440, margin: '8px auto 0' }}>
+                                                Please refresh the page and try again.
+                                            </p>
+                                        </div>
+                                    ) : visibleRegisteredEvents.length === 0 ? (
+                                        <div className="glass-card" style={{ padding: 32, textAlign: 'center' }}>
+                                            <CheckCircle2 size={32} color="var(--accent-magenta)" style={{ margin: '0 auto 10px' }} />
+                                            <h4>{hasActiveFilters ? 'No registered events match' : 'No Active Registrations'}</h4>
+                                            <p style={{ maxWidth: 440, margin: '8px auto 0' }}>
+                                                {hasActiveFilters
+                                                    ? 'Clear or adjust the filters to see your registered events.'
+                                                    : 'You have not successfully registered for any events yet.'}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div className="event-grid">
+                                            {visibleRegisteredEvents.map(event => (
+                                                <EventCard
+                                                    key={event.id}
+                                                    event={event}
+                                                    isRegistered
+                                                    onView={() => setActiveEvent(event)}
+                                                />
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+
+                            {registrationFilter !== 'registered' && (
+                                <>
+                                    <div className="dashboard-section-heading">
+                                        <h2 style={{ fontSize: '1.4rem', margin: 0 }}>General / Available Events</h2>
+                                    </div>
+                                    {visibleGeneralEvents.length === 0 ? (
+                                        <div className="glass-card" style={{ padding: 32, textAlign: 'center' }}>
+                                            <Calendar size={32} color="var(--accent-magenta)" style={{ margin: '0 auto 10px' }} />
+                                            <h4>{hasActiveFilters ? 'No matching events found' : 'No Available Events'}</h4>
+                                            <p style={{ maxWidth: 440, margin: '8px auto 0' }}>
+                                                {hasActiveFilters
+                                                    ? 'Clear or adjust the filters to discover upcoming opportunities.'
+                                                    : 'There are no eligible open-registration events right now.'}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div className="event-grid">
+                                            {visibleGeneralEvents.map(event => (
+                                                <EventCard
+                                                    key={event.id}
+                                                    event={event}
+                                                    onView={() => setActiveEvent(event)}
+                                                />
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </>
                     )}
                 </>
             ) : (
@@ -540,7 +684,7 @@ function StudentDashboard({ addNotification }) {
                 onClose={() => setActiveEvent(null)}
                 onRegister={handleRegister}
                 onWithdraw={handleWithdraw}
-                isRegistered={activeEvent ? registeredEventIds.includes(activeEvent.id) : false}
+                isRegistered={activeEvent ? normalizedRegisteredEventIds.has(String(activeEvent.id)) : false}
                 registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent)) : false}
             />
         </div>

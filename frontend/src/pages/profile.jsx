@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { User, Mail, Phone, Calendar, GraduationCap, Briefcase, Link2, Pencil, LogOut, ArrowLeft, Shield, ExternalLink } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
-function Profile() {
+function Profile({ onLogout }) {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [profile, setProfile] = useState(null);
@@ -66,9 +66,12 @@ function Profile() {
     }, [navigate]);
 
     const handleLogout = async () => {
-        await supabase.auth.signOut();
-        alert("Logged out successfully!");
-        navigate('/login');
+        if (onLogout) {
+            await onLogout();
+        } else {
+            await supabase.auth.signOut();
+            navigate('/login', { replace: true });
+        }
     };
 
     if (loading) {
