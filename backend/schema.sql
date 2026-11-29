@@ -115,7 +115,8 @@ create table if not exists public.registrations (
     payment_id text,
 
     payment_status text
-        check (payment_status in ('pending', 'completed', 'failed', 'free')),
+        constraint registrations_payment_status_check
+        check (payment_status in ('pending', 'completed', 'failed', 'free') or payment_status is null),
 
     registered_at timestamptz default now(),
 

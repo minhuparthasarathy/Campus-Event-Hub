@@ -5,6 +5,14 @@ import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import {
+    getRegistrationBlockReason,
+    isActiveRegistration,
+    isCapacityFull,
+    isDeadlinePassed,
+    registerStudentForFreeEvent,
+    withdrawStudentRegistration
+} from '../utils/studentRegistrations';
 
 function StudentDashboard({ addNotification }) {
     const navigate = useNavigate();
@@ -52,13 +60,7 @@ function StudentDashboard({ addNotification }) {
             return { activeRegistrations: [], eventIds: [], error: registrationError.message };
         }
 
-        const activeRegistrations = (registrationData || []).filter(
-            (registration) => (
-                String(registration.status || 'active').toLowerCase() !== 'cancelled'
-                && String(registration.payment_status || 'completed').toLowerCase() !== 'failed'
-                && String(registration.payment_status || 'completed').toLowerCase() !== 'pending'
-            )
-        );
+        const activeRegistrations = (registrationData || []).filter(isActiveRegistration);
         const eventIds = [...new Set(
             activeRegistrations
                 .map((registration) => registration.event_id)
@@ -85,64 +87,10 @@ function StudentDashboard({ addNotification }) {
         setRegisteredEventIds(registrationData.eventIds);
     }, [fetchEvents, fetchRegistrations]);
 
-    const getEventRegistrationCount = (event) => {
-        if (!event) return 0;
-        const directCount = Number(event.current_registrations);
-        if (Number.isFinite(directCount)) return directCount;
-        return 0;
-    };
-
-    const isDeadlinePassed = (event) => {
-        if (!event?.registration_deadline) return false;
-        return new Date(event.registration_deadline).getTime() < now.getTime();
-    };
-
-    const isCapacityFull = (event) => {
-        const maxParticipants = Number(event?.max_participants);
-        if (!Number.isFinite(maxParticipants) || maxParticipants <= 0) return false;
-        return getEventRegistrationCount(event) >= maxParticipants;
-    };
-
     const isRegistrationClosed = (event) => (
-        isDeadlinePassed(event)
+        isDeadlinePassed(event, now)
         || isCapacityFull(event)
     );
-
-    const getRegistrationBlockReason = (event) => {
-        if (isDeadlinePassed(event)) return 'DEADLINE';
-        if (isCapacityFull(event)) return 'CAPACITY';
-        return null;
-    };
-
-    const logRegistrationAudit = async ({ eventId, action, details }) => {
-        try {
-            await supabase
-                .from('registration_audit')
-                .insert([
-                    {
-                        event_id: eventId,
-                        student_id: userId,
-                        action,
-                        details: details || {}
-                    }
-                ]);
-        } catch (auditError) {
-            console.warn('Registration audit could not be recorded:', auditError);
-        }
-    };
-
-    const logRegistrationBlock = async (event, reason) => {
-        await logRegistrationAudit({
-            eventId: event.id,
-            action: 'REGISTRATION_BLOCKED',
-            details: {
-                reason,
-                current_registrations: getEventRegistrationCount(event),
-                max_participants: event.max_participants,
-                registration_deadline: event.registration_deadline
-            }
-        });
-    };
 
     useEffect(() => {
         if (dashboardInitialized.current) return;
@@ -214,78 +162,44 @@ function StudentDashboard({ addNotification }) {
             return;
         }
 
-        const reason = getRegistrationBlockReason(event);
-        if (reason) {
-            await logRegistrationBlock(event, reason);
-            if (reason === 'DEADLINE') {
+        const result = await registerStudentForFreeEvent(supabase, {
+            event,
+            userId,
+            registeredEventIds,
+            now
+        });
+
+        if (!result.ok) {
+            if (result.reason === 'DEADLINE') {
                 alert('Registration deadline has passed.');
-            } else {
+            } else if (result.reason === 'CAPACITY') {
                 alert('Event is full.');
+            } else if (result.reason === 'DUPLICATE') {
+                alert("You are already registered for this event.");
+            } else {
+                alert("Failed to register: " + (result.error?.message || 'Unknown error'));
             }
             return;
         }
 
-        if (registeredEventIds.includes(event.id)) {
-            alert("You are already registered for this event.");
-            return;
-        }
-
-        const { error } = await supabase
-            .from('registrations')
-            .insert([
-                {
-                    event_id: event.id,
-                    student_id: userId,
-                    payment_status: 'free'
-                }
-            ]);
-
-        if (error) {
-            await logRegistrationAudit({
-                eventId: event.id,
-                action: 'REGISTRATION_FAILED',
-                details: {
-                    error: error.message,
-                    type: 'free'
-                }
+        alert(`Registered successfully for ${event.title}!`);
+        if (addNotification) {
+            addNotification({
+                type: 'success',
+                title: 'Registration confirmed',
+                message: `Your registration for ${event.title} was successful.`
             });
-            alert("Failed to register: " + error.message);
-        } else {
-            await logRegistrationAudit({
-                eventId: event.id,
-                action: 'REGISTERED',
-                details: {
-                    payment_status: 'free'
-                }
-            });
-            alert(`Registered successfully for ${event.title}!`);
-            if (addNotification) {
-                addNotification({
-                    type: 'success',
-                    title: 'Registration confirmed',
-                    message: `Your registration for ${event.title} was successful.`
-                });
-            }
-            await refreshStudentData(userId);
-            setActiveEvent(null);
         }
+        await refreshStudentData(userId);
+        setActiveEvent(null);
     };
 
     const handleWithdraw = async (eventId) => {
         if (window.confirm("Are you sure you want to withdraw registration from this event?")) {
-            const { error } = await supabase
-                .from('registrations')
-                .delete()
-                .eq('event_id', eventId)
-                .eq('student_id', userId);
-            if (error) {
-                alert("Failed to withdraw: " + error.message);
+            const result = await withdrawStudentRegistration(supabase, { eventId, userId });
+            if (!result.ok) {
+                alert("Failed to withdraw: " + result.error.message);
             } else {
-                await logRegistrationAudit({
-                    eventId,
-                    action: 'WITHDRAWN',
-                    details: {}
-                });
                 alert("Withdrawn successfully!");
                 await refreshStudentData(userId);
                 setActiveEvent(null);
@@ -587,7 +501,7 @@ function StudentDashboard({ addNotification }) {
                 onRegister={handleRegister}
                 onWithdraw={handleWithdraw}
                 isRegistered={activeEvent ? normalizedRegisteredEventIds.has(String(activeEvent.id)) : false}
-                registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent)) : false}
+                registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent, now)) : false}
             />
         </div>
     );
