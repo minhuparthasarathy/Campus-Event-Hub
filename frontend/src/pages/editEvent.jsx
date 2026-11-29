@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Calendar, Clock, MapPin, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, DollarSign, Sparkles } from 'lucide-react';
+import { Calendar, Tag, Users, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
@@ -29,8 +29,6 @@ function EditEvent() {
     const [venue, setVenue] = useState("");
     const [maxParticipants, setMaxParticipants] = useState("");
     const [deadline, setDeadline] = useState("");
-    const [type, setType] = useState("");
-    const [price, setPrice] = useState("");
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
     
@@ -84,10 +82,6 @@ function EditEvent() {
                 setEmail(event.contact_email || "");
                 setNum(event.contact_phone || "");
                 setImage(event.banner_url || null);
-                
-                const typeMap = { "free": "1", "paid": "2" };
-                setType(typeMap[event.type] || "");
-                setPrice(event.price || "");
                 setCertificate(isCertificateProvided(event) ? "1" : "2");
 
             } catch (err) {
@@ -228,8 +222,8 @@ function EditEvent() {
                     contact_email: email,
                     contact_phone: num,
                     banner_url: bannerUrl,
-                    type: type === "1" ? "free" : "paid",
-                    price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
+                    type: "free",
+                    price: 0.0,
                     certificate_provided: certificate === "1",
                     certificate_available: certificate === "1"
                 })
@@ -443,39 +437,24 @@ function EditEvent() {
 
                     <div className="form-grid-2">
                         <div className="form-group">
-                            <label><span>*</span>Event Type</label>
-                            <select required value={type} onChange={(e) => setType(e.target.value)}>
-                                <option value="">Select</option>
-                                <option value="1">Free</option>
-                                <option value="2">Paid</option>
-                            </select>
+                            <label>Event Access</label>
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                height: 44,
+                                padding: '0 16px',
+                                borderRadius: '8px',
+                                background: 'rgba(34, 197, 94, 0.1)',
+                                border: '1px solid rgba(34, 197, 94, 0.3)',
+                                color: '#4ade80',
+                                fontWeight: 700,
+                                fontSize: '0.9rem',
+                                letterSpacing: '0.04em'
+                            }}>
+                                100% FREE EVENT
+                            </div>
                         </div>
 
-                        {type === "2" ? (
-                            <div className="form-group">
-                                <label><span>*</span>Event Price (Rs.)</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    placeholder="Enter Event Price"
-                                    required
-                                    value={price}
-                                    onChange={(e) => setPrice(e.target.value)}
-                                />
-                            </div>
-                        ) : (
-                            <div className="form-group">
-                                <label><span>*</span>Certificate Available?</label>
-                                <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
-                                    <option value="">Select</option>
-                                    <option value="1">Certificate Provided</option>
-                                    <option value="2">No Certificate</option>
-                                </select>
-                            </div>
-                        )}
-                    </div>
-
-                    {type === "2" && (
                         <div className="form-group">
                             <label><span>*</span>Certificate Available?</label>
                             <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
@@ -484,7 +463,7 @@ function EditEvent() {
                                 <option value="2">No Certificate</option>
                             </select>
                         </div>
-                    )}
+                    </div>
 
                     {/* Contact & Media */}
                     <div className="form-section-title">

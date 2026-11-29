@@ -39,8 +39,8 @@ function Organiserform() {
                     .select('name')
                     .eq('id', user.id)
                     .single();
-                if (profile && !name) {
-                    setName(profile.name || "");
+                if (profile) {
+                    setName((currentName) => currentName || profile.name || "");
                 }
             } else {
                 alert("Please log in to set up your profile");
@@ -114,13 +114,12 @@ function Organiserform() {
                 .from('organiser_profiles')
                 .upsert({
                     profile_id: userId,
-                    dob,
-                    organisation_name: org,
-                    experience: yr,
-                    organisation_number: orgno,
-                    linkedin_url: linkedIn,
-                    github_url: github,
-                    portfolio_url: portfolio
+                    organization_name: org.trim(),
+                    experience: parseInt(yr, 10) || 0,
+                    organiser_number: orgno.trim(),
+                    linkedin_url: linkedIn.trim() || null,
+                    github_url: github.trim() || null,
+                    portfolio_url: portfolio.trim() || null
                 });
 
             if (orgError) throw orgError;

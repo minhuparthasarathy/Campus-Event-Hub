@@ -1877,6 +1877,67 @@ textarea {
   color: #86efac;
 }
 
+.form-feedback--warning {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+.form-feedback--info {
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  color: #ddd6fe;
+}
+
+[data-theme="light"] .form-feedback--error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #b91c1c;
+}
+
+[data-theme="light"] .form-feedback--success {
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+
+[data-theme="light"] .form-feedback--warning {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+
+[data-theme="light"] .form-feedback--info {
+  background: rgba(139, 92, 246, 0.1);
+  color: #5b21b6;
+}
+
+.auth-verification-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-verification-checklist {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.resend-verification-box {
+  margin-top: 4px;
+}
+
+@keyframes spinIcon {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin-icon {
+  animation: spinIcon 0.9s linear infinite;
+}
+
 /* ==========================================================================
    PARTICIPANT TABLE
    ========================================================================== */

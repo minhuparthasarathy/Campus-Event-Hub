@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { parseAuthCallbackUrl } from './utils/authVerification';
 import BackgroundEffects from './components/BackgroundEffects';
 import Home from "./pages/home";
 import Login from "./pages/login";
@@ -23,7 +24,11 @@ import EditEvent from './pages/editEvent';
 
 function App(){
 const navigate = useNavigate();
+const location = useLocation();
 const [authState, setAuthState] = useState({ user: null, role: null, loading: true });
+const rootCallback = location.pathname === '/'
+  ? parseAuthCallbackUrl(location.search, location.hash)
+  : null;
 const [notifications, setNotifications] = useState(() => {
   const cachedNotifications = sessionStorage.getItem('campus-event-hub-notifications');
   if (!cachedNotifications) return [];
@@ -282,15 +287,21 @@ return(
 
 <Routes>
   <Route path='/' element={
-    authState.loading
-      ? <p className="session-loading" role="status">Checking your session...</p>
-      : authState.user
-        ? authState.role === 'student'
-          ? <Navigate to="/student-dashboard" replace />
-          : authState.role === 'organiser'
-            ? <Navigate to="/organiser-dashboard" replace />
-            : <Navigate to="/login" replace />
-        : <Home />
+    rootCallback?.isRecovery
+      ? <Navigate to={`/resetPassword${location.search}${location.hash}`} replace />
+      : (rootCallback?.isExpiredOrInvalid || rootCallback?.isConfirmationCallback)
+        ? <Navigate to={`/login${location.search}${location.hash}`} replace />
+        : authState.loading
+          ? <p className="session-loading" role="status">Checking your session...</p>
+          : authState.user
+            ? !authState.user.email_confirmed_at
+              ? <Navigate to="/login" replace />
+              : authState.role === 'student'
+                ? <Navigate to="/student-dashboard" replace />
+                : authState.role === 'organiser'
+                  ? <Navigate to="/organiser-dashboard" replace />
+                  : <Navigate to="/login" replace />
+            : <Home />
   } />
   <Route path='/login' element={<Login/>}/>
   <Route path='/signup' element={<Signup/>}/>

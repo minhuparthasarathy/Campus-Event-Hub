@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Calendar, Clock, MapPin, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, DollarSign, Sparkles, AlertCircle } from 'lucide-react';
+import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
 
@@ -12,8 +12,6 @@ function CreateEvent() {
     const [stime, setStime] = useState("");
     const [etime, setEtime] = useState("");
     const [image, setImage] = useState(null);
-    const [url, setUrl] = useState("");
-    const [hasOwnWebsite, setHasOwnWebsite] = useState(false);
 
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
@@ -25,8 +23,6 @@ function CreateEvent() {
     const [venue, setVenue] = useState("");
     const [maxParticipants, setMaxParticipants] = useState("");
     const [deadline, setDeadline] = useState("");
-    const [type, setType] = useState("");
-    const [price, setPrice] = useState("");
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -184,8 +180,8 @@ function CreateEvent() {
                         contact_email: email,
                         contact_phone: num,
                         banner_url: bannerUrl,
-                        type: type === "1" ? "free" : "paid",
-                        price: type === "2" ? parseFloat(price) || 0.0 : 0.0,
+                        type: "free",
+                        price: 0.0,
                         certificate_provided: certificate === "1",
                         certificate_available: certificate === "1",
                         status: "published"
@@ -390,47 +386,32 @@ function CreateEvent() {
                         </div>
                     </div>
 
-                    {/* Section 4: Pricing & Credentials */}
+                    {/* Section 4: Access & Certificate */}
                     <div className="form-section-title">
-                        <DollarSign size={18} />
-                        <span>Pricing & Certificate</span>
+                        <Award size={18} />
+                        <span>Event Access & Certificate</span>
                     </div>
 
                     <div className="form-grid-2">
                         <div className="form-group">
-                            <label><span>*</span>Event Pricing Type</label>
-                            <select required value={type} onChange={(e) => setType(e.target.value)}>
-                                <option value="">Select Type</option>
-                                <option value="1">Free</option>
-                                <option value="2">Paid (Razorpay Checkout)</option>
-                            </select>
+                            <label>Event Access</label>
+                            <div style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                height: 44,
+                                padding: '0 16px',
+                                borderRadius: '8px',
+                                background: 'rgba(34, 197, 94, 0.1)',
+                                border: '1px solid rgba(34, 197, 94, 0.3)',
+                                color: '#4ade80',
+                                fontWeight: 700,
+                                fontSize: '0.9rem',
+                                letterSpacing: '0.04em'
+                            }}>
+                                100% FREE EVENT
+                            </div>
                         </div>
 
-                        {type === "2" ? (
-                            <div className="form-group">
-                                <label><span>*</span>Registration Fee (Rs.)</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    placeholder="e.g. 250"
-                                    required
-                                    value={price}
-                                    onChange={(e) => setPrice(e.target.value)}
-                                />
-                            </div>
-                        ) : (
-                            <div className="form-group">
-                                <label><span>*</span>Certificate Award</label>
-                                <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
-                                    <option value="">Select Certificate Policy</option>
-                                    <option value="1">Certificate Provided</option>
-                                    <option value="2">No Certificate</option>
-                                </select>
-                            </div>
-                        )}
-                    </div>
-
-                    {type === "2" && (
                         <div className="form-group">
                             <label><span>*</span>Certificate Award</label>
                             <select required value={certificate} onChange={(e) => setCertificate(e.target.value)}>
@@ -439,7 +420,7 @@ function CreateEvent() {
                                 <option value="2">No Certificate</option>
                             </select>
                         </div>
-                    )}
+                    </div>
 
                     {/* Section 5: Contact Info & Media */}
                     <div className="form-section-title">

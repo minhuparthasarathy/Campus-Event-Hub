@@ -1,8 +1,25 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, User, Sparkles, ArrowRight, GraduationCap, Users, AlertCircle } from 'lucide-react';
+import {
+    Mail,
+    Lock,
+    User,
+    Sparkles,
+    ArrowRight,
+    GraduationCap,
+    Users,
+    AlertCircle,
+    CheckCircle2,
+    Inbox
+} from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
+import ResendVerificationBox from '../components/ResendVerificationBox';
+import {
+    resolvePostLoginDestination,
+    signUpWithVerification,
+    validateCampusEmail
+} from '../utils/authVerification';
 
 function Signup() {
     const navigate = useNavigate();
@@ -14,28 +31,40 @@ function Signup() {
     const [role, setRole] = useState("");
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const [verificationNotice, setVerificationNotice] = useState(null);
+
+    const handleRoleKeyDown = (value) => (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setRole(value);
+        }
+    };
 
     const handleSignup = async (e) => {
         if (e) e.preventDefault();
+        if (loading) return;
         setErrorMessage("");
 
-        if (name === "" && email === "" && password === "" && conpassword === "") {
+        const trimmedName = name.trim();
+        const emailValidation = validateCampusEmail(email);
+
+        if (trimmedName === "" && email.trim() === "" && password === "" && conpassword === "") {
             setErrorMessage("Fill all the fields to create an account");
             return;
-        } else if (name === "") {
+        } else if (trimmedName === "") {
             setErrorMessage("Enter your name to proceed");
             return;
-        } else if (email === "") {
+        } else if (email.trim() === "") {
             setErrorMessage("Enter your email to proceed");
             return;
-        }
-
-        const cleanEmail = email.trim().toLowerCase();
-        if (!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")) {
-            setErrorMessage("Enter a valid email address (@citchennai.net, @gmail.com, or @email.com)");
+        } else if (!emailValidation.valid) {
+            setErrorMessage(emailValidation.error);
             return;
         } else if (password === "") {
             setErrorMessage("Enter your password to proceed");
+            return;
+        } else if (password.length < 6) {
+            setErrorMessage("Password must be at least 6 characters long");
             return;
         } else if (conpassword === "") {
             setErrorMessage("Confirm your password to proceed");
@@ -52,34 +81,147 @@ function Signup() {
         const userRole = role === "1" ? "student" : "organiser";
 
         try {
-            // 1. Sign up user in Supabase Auth
-            const { data, error } = await supabase.auth.signUp({
-                email: cleanEmail,
+            const result = await signUpWithVerification(supabase, {
+                email: emailValidation.cleanEmail,
                 password,
-                options: {
-                    data: {
-                        name,
-                        role: userRole
-                    }
-                }
+                name: trimmedName,
+                role: userRole
             });
 
-            if (error) {
-                setErrorMessage(error.message);
-                setLoading(false);
+            if (result.status === 'error') {
+                setErrorMessage(result.message);
                 return;
             }
 
-            if (data.user) {
-                alert("Verification email sent! Please verify your email before logging in. Check your inbox for the verification link.");
-                navigate('/login');
+            if (result.status === 'confirmed_session') {
+                const destination = await resolvePostLoginDestination(
+                    supabase,
+                    result.user,
+                    emailValidation.cleanEmail
+                );
+                if (destination.path) {
+                    navigate(destination.path, { state: destination.state });
+                } else {
+                    navigate('/login', { state: { email: emailValidation.cleanEmail } });
+                }
+                return;
             }
+
+            setVerificationNotice({
+                mode: result.status,
+                email: emailValidation.cleanEmail,
+                role: userRole,
+                message: result.message || ''
+            });
         } catch (err) {
             setErrorMessage(err.message || "Signup failed. Please try again.");
         } finally {
             setLoading(false);
         }
     };
+
+    if (verificationNotice) {
+        const isFreshVerification = verificationNotice.mode === 'verification_sent';
+        const roleLabel = verificationNotice.role === 'organiser' ? 'Organiser' : 'Student';
+
+        return (
+            <div className="auth-wrapper">
+                <div className="auth-card" style={{ maxWidth: 500 }}>
+                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+                        <div className="brand-icon-box" style={{ width: 48, height: 48 }}>
+                            <Inbox size={24} />
+                        </div>
+                    </div>
+
+                    <h1>{isFreshVerification ? 'Check Your Inbox' : 'Check Your Account Status'}</h1>
+                    <p className="auth-subtitle">
+                        {isFreshVerification
+                            ? `Your ${roleLabel} registration has been submitted.`
+                            : 'Next steps for your Campus Event Hub account'}
+                    </p>
+
+                    <div className="auth-verification-panel">
+                        {isFreshVerification ? (
+                            <>
+                                <div
+                                    className="form-feedback form-feedback--success"
+                                    role="status"
+                                    style={{ marginTop: 0, display: 'flex', alignItems: 'flex-start', gap: 10 }}
+                                >
+                                    <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <span>
+                                        A verification link has been sent to <strong>{verificationNotice.email}</strong>.
+                                        Verify your email before signing in.
+                                    </span>
+                                </div>
+
+                                <ol className="auth-verification-checklist">
+                                    <li>Open your inbox and click the confirmation link from Campus Event Hub.</li>
+                                    <li>Check your <strong>Spam / Junk</strong> folder if the email does not arrive within a minute.</li>
+                                    <li>Return to the login page after confirming your email to complete your profile.</li>
+                                </ol>
+                            </>
+                        ) : (
+                            <div
+                                className="form-feedback form-feedback--info"
+                                role="status"
+                                style={{ marginTop: 0, display: 'flex', alignItems: 'flex-start', gap: 10 }}
+                            >
+                                <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                                <span>{verificationNotice.message}</span>
+                            </div>
+                        )}
+
+                        <ResendVerificationBox
+                            key={verificationNotice.email}
+                            initialEmail={verificationNotice.email}
+                        />
+
+                        <Link
+                            to="/login"
+                            state={{ email: verificationNotice.email }}
+                            className="button button-primary"
+                            style={{ width: '100%', padding: '14px' }}
+                        >
+                            <span>Return to Login</span>
+                            <ArrowRight size={18} />
+                        </Link>
+
+                        {!isFreshVerification && (
+                            <Link
+                                to="/forgot-password"
+                                style={{ textAlign: 'center', fontSize: '0.88rem', color: 'var(--accent-magenta)' }}
+                            >
+                                Need to reset your password?
+                            </Link>
+                        )}
+                    </div>
+
+                    <div className="auth-footer">
+                        <span>Entered the wrong email? </span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setVerificationNotice(null);
+                                setErrorMessage("");
+                            }}
+                            style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                color: 'var(--accent-magenta)',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                fontSize: 'inherit'
+                            }}
+                        >
+                            Go back to signup form
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="auth-wrapper">
@@ -95,7 +237,7 @@ function Signup() {
 
                 {errorMessage && (
                     <div className="form-feedback form-feedback--error" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <AlertCircle size={18} />
+                        <AlertCircle size={18} style={{ flexShrink: 0 }} />
                         <span>{errorMessage}</span>
                     </div>
                 )}
@@ -108,6 +250,7 @@ function Signup() {
                             <div
                                 className={`role-card-option ${role === "1" ? "selected" : ""}`}
                                 onClick={() => setRole("1")}
+                                onKeyDown={handleRoleKeyDown("1")}
                                 role="button"
                                 tabIndex={0}
                             >
@@ -119,6 +262,7 @@ function Signup() {
                             <div
                                 className={`role-card-option ${role === "2" ? "selected" : ""}`}
                                 onClick={() => setRole("2")}
+                                onKeyDown={handleRoleKeyDown("2")}
                                 role="button"
                                 tabIndex={0}
                             >
@@ -168,7 +312,7 @@ function Signup() {
                             <input
                                 id="signup-password"
                                 type={showpass ? "text" : "password"}
-                                placeholder="Create a strong password"
+                                placeholder="Create a strong password (min. 6 characters)"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required

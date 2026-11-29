@@ -1,10 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { PlusCircle, Users, Calendar, X, Search } from 'lucide-react';
+import { PlusCircle, Users, Calendar, X, Search, Download } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
-import { calculateEventRevenue } from '../utils/eventRevenue';
 
 function OrganiserDashboard({ addNotification }) {
     const navigate = useNavigate();
@@ -16,7 +15,7 @@ function OrganiserDashboard({ addNotification }) {
     const [userId, setUserId] = useState(stateData.userId || "");
     const [events, setEvents] = useState([]);
     const [allEvents, setAllEvents] = useState([]);
-    const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0, totalRevenue: 0 });
+    const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0 });
     const [loading, setLoading] = useState(true);
     const [activeEvent, setActiveEvent] = useState(null);
     const notificationsInitialized = useRef(false);
@@ -52,14 +51,9 @@ function OrganiserDashboard({ addNotification }) {
                     return sum + (parseInt(event.current_registrations, 10) || 0);
                 }, 0);
 
-                const totalRevenue = organiserEvents.reduce((sum, event) => {
-                    return sum + (calculateEventRevenue(event) || 0);
-                }, 0);
-
                 setStats({
                     totalEvents: organiserEvents.length,
-                    totalParticipants,
-                    totalRevenue
+                    totalParticipants
                 });
             }
         } catch (err) {
@@ -176,8 +170,8 @@ function OrganiserDashboard({ addNotification }) {
             const { data, error } = await supabase
                 .from('registrations')
                 .select(`
-                    payment_status,
-                    payment_id,
+                    status,
+                    registered_at,
                     profiles (
                         name,
                         email,
@@ -201,8 +195,8 @@ function OrganiserDashboard({ addNotification }) {
                     department: r.profiles?.student_profiles?.department || "N/A",
                     year: r.profiles?.student_profiles?.year || "N/A",
                     register_number: r.profiles?.student_profiles?.register_number || "N/A",
-                    payment_status: r.payment_status || "free",
-                    payment_id: r.payment_id || "N/A"
+                    status: r.status || "active",
+                    registered_at: r.registered_at || null
                 }));
                 setActiveEventParticipants(formatted);
                 setActiveEventTitle(event.title);
@@ -210,6 +204,81 @@ function OrganiserDashboard({ addNotification }) {
         } catch (err) {
             alert("Error loading participants: " + err.message);
         }
+    };
+
+    const handleExportCSV = () => {
+        if (!activeEventParticipants || activeEventParticipants.length === 0) {
+            alert("No attendees to export for this event.");
+            return;
+        }
+
+        const escapeCsvValue = (val) => {
+            if (val === null || val === undefined) return '""';
+            const str = String(val);
+            if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
+                return `"${str.replace(/"/g, '""')}"`;
+            }
+            return str;
+        };
+
+        const formatRegistrationDate = (val) => {
+            if (!val) return "N/A";
+            try {
+                const d = new Date(val);
+                if (isNaN(d.getTime())) return String(val);
+                return d.toISOString().replace('T', ' ').slice(0, 19);
+            } catch {
+                return String(val);
+            }
+        };
+
+        const headers = [
+            "Name",
+            "Email",
+            "Department",
+            "Year",
+            "Register Number",
+            "Phone",
+            "Registration Status",
+            "Registration Date"
+        ];
+
+        const rows = activeEventParticipants.map(p => [
+            escapeCsvValue(p.name || ""),
+            escapeCsvValue(p.email || ""),
+            escapeCsvValue(p.department || ""),
+            escapeCsvValue(p.year || ""),
+            escapeCsvValue(p.register_number || ""),
+            escapeCsvValue(p.phone || ""),
+            escapeCsvValue((p.status || "active").toUpperCase()),
+            escapeCsvValue(formatRegistrationDate(p.registered_at))
+        ]);
+
+        const csvContent = [
+            headers.join(','),
+            ...rows.map(r => r.join(','))
+        ].join('\r\n');
+
+        const sanitizedTitle = (activeEventTitle || "event")
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, '_')
+            .replace(/_+/g, '_')
+            .replace(/^_|_$/g, '');
+
+        const filename = `${sanitizedTitle || "event"}_attendees.csv`;
+        const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        // Delay URL revocation to ensure the browser download stream is not interrupted
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 1000);
     };
 
     const handleEditEvent = (event) => {
@@ -231,7 +300,7 @@ function OrganiserDashboard({ addNotification }) {
                 <div>
                     <span className="section-tag">Organiser Studio</span>
                     <h1 style={{ fontSize: '2rem', margin: '4px 0' }}>Organiser Cockpit</h1>
-                    <p style={{ margin: 0 }}>Create flagship campus competitions, manage attendee limits, and track revenues.</p>
+                    <p style={{ margin: 0 }}>Create flagship campus competitions, manage attendee limits, and engage students.</p>
                 </div>
 
                 <button
@@ -258,8 +327,8 @@ function OrganiserDashboard({ addNotification }) {
                 </article>
 
                 <article className="organiser-stat organiser-stat--revenue">
-                    <span>Gross Event Revenue</span>
-                    <strong>Rs. {stats.totalRevenue.toLocaleString('en-IN')}</strong>
+                    <span>Event Access</span>
+                    <strong style={{ color: '#4ade80' }}>100% Free</strong>
                 </article>
             </section>
 
@@ -362,15 +431,36 @@ function OrganiserDashboard({ addNotification }) {
                                 Total Registrations: <strong style={{ color: 'var(--text-primary)' }}>{activeEventParticipants.length}</strong>
                             </span>
 
-                            <div className="search-bar" style={{ maxWidth: 280 }}>
-                                <Search size={16} />
-                                <input
-                                    type="text"
-                                    placeholder="Search attendees..."
-                                    value={participantSearch}
-                                    onChange={(e) => setParticipantSearch(e.target.value)}
-                                    style={{ height: 38, paddingLeft: 38, fontSize: '0.85rem' }}
-                                />
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                <div className="search-bar" style={{ maxWidth: 240 }}>
+                                    <Search size={16} />
+                                    <input
+                                        type="text"
+                                        placeholder="Search attendees..."
+                                        value={participantSearch}
+                                        onChange={(e) => setParticipantSearch(e.target.value)}
+                                        style={{ height: 38, paddingLeft: 38, fontSize: '0.85rem' }}
+                                    />
+                                </div>
+
+                                <button
+                                    type="button"
+                                    className="button button-outline"
+                                    onClick={handleExportCSV}
+                                    disabled={activeEventParticipants.length === 0}
+                                    style={{
+                                        height: 38,
+                                        padding: '0 14px',
+                                        fontSize: '0.85rem',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 6
+                                    }}
+                                    title="Export attendees as CSV"
+                                >
+                                    <Download size={15} />
+                                    <span>Export Attendees</span>
+                                </button>
                             </div>
                         </div>
 
@@ -407,11 +497,11 @@ function OrganiserDashboard({ addNotification }) {
                                                         fontWeight: 700,
                                                         padding: '3px 8px',
                                                         borderRadius: '9999px',
-                                                        background: p.payment_status === 'completed' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(168, 85, 247, 0.2)',
-                                                        color: p.payment_status === 'completed' ? '#4ade80' : 'var(--accent-magenta)',
+                                                        background: String(p.status || 'active').toLowerCase() === 'cancelled' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(34, 197, 94, 0.2)',
+                                                        color: String(p.status || 'active').toLowerCase() === 'cancelled' ? '#f87171' : '#4ade80',
                                                         border: '1px solid currentColor'
                                                     }}>
-                                                        {p.payment_status.toUpperCase()}
+                                                        {(p.status || 'active').toUpperCase()}
                                                     </span>
                                                 </td>
                                             </tr>

@@ -30,7 +30,10 @@ create table if not exists public.organiser_profiles (
     profile_id uuid references public.profiles(id) on delete cascade primary key,
     organization_name text not null,
     experience integer,
-    organiser_number text unique
+    organiser_number text unique,
+    linkedin_url text,
+    github_url text,
+    portfolio_url text
 );
 
 -- 4. EVENTS TABLE
@@ -65,13 +68,17 @@ create table if not exists public.events (
 
     banner_url text,
 
-    type text not null
-        check (type in ('free', 'paid')),
+    type text not null default 'free'
+        check (type = 'free'),
 
-    price numeric default 0.0,
+    price numeric default 0.0
+        check (price = 0.0),
 
     certificate_available boolean default false,
     certificate_provided boolean not null default false,
+
+    status text not null default 'published'
+        constraint event_status_check check (status in ('draft', 'published', 'cancelled')),
 
     created_at timestamptz default now()
 );
@@ -82,17 +89,19 @@ alter table public.events
 alter table public.events
     alter column current_registrations set default 0;
 
-update public.events
-set current_registrations = coalesce(sub.registration_count, 0)
-from (
-    select event_id, count(*) as registration_count
-    from public.registrations
-    group by event_id
-) as sub
-where public.events.id = sub.event_id;
-
-alter table public.events
-    add constraint if not exists events_current_registrations_nonnegative check (current_registrations >= 0);
+do $$
+begin
+    if not exists (
+        select 1
+        from pg_constraint
+        where conrelid = 'public.events'::regclass
+          and conname = 'events_current_registrations_nonnegative'
+    ) then
+        alter table public.events
+            add constraint events_current_registrations_nonnegative check (current_registrations >= 0);
+    end if;
+end;
+$$;
 
 -- 5. REGISTRATIONS TABLE
 
@@ -106,7 +115,7 @@ create table if not exists public.registrations (
     payment_id text,
 
     payment_status text
-        check (payment_status in ('pending', 'completed', 'failed')),
+        check (payment_status in ('pending', 'completed', 'failed', 'free')),
 
     registered_at timestamptz default now(),
 
@@ -114,10 +123,20 @@ create table if not exists public.registrations (
         unique (event_id, student_id)
 );
 
+update public.events
+set current_registrations = coalesce(sub.registration_count, 0)
+from (
+    select event_id, count(*) as registration_count
+    from public.registrations
+    group by event_id
+) as sub
+where public.events.id = sub.event_id;
+
 create or replace function public.check_registration_capacity_deadline()
 returns trigger
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 declare
     evt public.events%rowtype;
@@ -170,6 +189,7 @@ create or replace function public.maintain_event_registration_count()
 returns trigger
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 begin
     if (TG_OP = 'INSERT') then
@@ -350,6 +370,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
+set search_path = public, pg_temp
 as $$
 begin
 
@@ -384,3 +405,89 @@ create trigger on_auth_user_created
 after insert on auth.users
 for each row
 execute function public.handle_new_user();
+
+-- 7. NOTIFICATIONS TABLE & EVENT UPDATE TRIGGER
+
+create table if not exists public.notifications (
+    id uuid primary key default gen_random_uuid(),
+    event_id uuid references public.events(id) on delete cascade,
+    recipient_id uuid not null references public.profiles(id) on delete cascade,
+    notification_type text not null check (notification_type in ('success', 'warning', 'critical')),
+    title text not null,
+    message text not null,
+    created_at timestamptz not null default now(),
+    dismissed_at timestamptz,
+    read_at timestamptz
+);
+
+create index if not exists notifications_recipient_created_at_idx
+    on public.notifications (recipient_id, created_at desc);
+
+alter table public.notifications enable row level security;
+
+create policy "Recipients can view their notifications"
+on public.notifications
+for select
+to authenticated
+using (auth.uid() = recipient_id);
+
+create policy "Recipients can update their notifications"
+on public.notifications
+for update
+to authenticated
+using (auth.uid() = recipient_id)
+with check (auth.uid() = recipient_id);
+
+revoke all on table public.notifications from public, anon, authenticated;
+grant select on table public.notifications to authenticated;
+grant update (dismissed_at, read_at) on table public.notifications to authenticated;
+
+create or replace function public.notify_event_participants_of_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+    if (to_jsonb(old) - array['current_registrations', 'created_at', 'updated_at'])
+        is not distinct from
+       (to_jsonb(new) - array['current_registrations', 'created_at', 'updated_at']) then
+        return new;
+    end if;
+
+    insert into public.notifications (
+        event_id,
+        recipient_id,
+        notification_type,
+        title,
+        message
+    )
+    select distinct
+        new.id,
+        registrations.student_id,
+        'warning',
+        'Event details changed',
+        format(
+            'The date, time, venue, or details for "%s" have changed. Please review the updated event details.',
+            coalesce(new.title, 'this event')
+        )
+    from public.registrations as registrations
+    where registrations.event_id = new.id
+      and registrations.student_id is not null
+      and lower(coalesce(to_jsonb(registrations) ->> 'status', 'active')) <> 'cancelled'
+      and exists (
+          select 1
+          from public.profiles as recipient_profile
+          where recipient_profile.id = registrations.student_id
+      );
+
+    return new;
+end;
+$$;
+
+drop trigger if exists notify_event_participants_after_update on public.events;
+
+create trigger notify_event_participants_after_update
+after update on public.events
+for each row
+execute function public.notify_event_participants_of_update();

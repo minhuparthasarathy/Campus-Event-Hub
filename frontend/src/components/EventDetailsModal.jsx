@@ -1,6 +1,5 @@
-import { Pencil, X, Calendar, Clock, MapPin, User, AlertCircle, Users, Award, ShieldCheck } from 'lucide-react';
+import { Pencil, X, Calendar, Clock, MapPin, User, AlertCircle, Users, ShieldCheck } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
-import { calculateEventRevenue } from '../utils/eventRevenue';
 import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EventDetailsModal({
@@ -14,7 +13,6 @@ function EventDetailsModal({
     registrationBlocked
 }) {
     if (!event) return null;
-    const eventRevenue = calculateEventRevenue(event);
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
 
     return (
@@ -38,8 +36,8 @@ function EventDetailsModal({
                         <div className="event-badges" style={{ marginBottom: 8 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: event.type === 'paid' && Number(event.price) > 0 ? 'var(--text-primary)' : '#4ade80' }}>
-                                {event.type === 'paid' && Number(event.price) > 0 ? `Rs. ${event.price}` : 'Free'}
+                            <span className="event-badge" style={{ color: '#4ade80' }}>
+                                Free
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">Certificate Provided</span>
@@ -115,9 +113,7 @@ function EventDetailsModal({
                     {onViewParticipants && (
                         <>
                             <span className="event-revenue-indicator" style={{ marginRight: 'auto', fontSize: '0.9rem', color: '#4ade80', fontWeight: 600 }}>
-                                Revenue: {eventRevenue === null
-                                    ? 'Free Event'
-                                    : `Rs. ${eventRevenue.toLocaleString('en-IN')}`}
+                                Free Event
                             </span>
                             <button className="button button-primary" type="button" onClick={() => onViewParticipants(event)}>
                                 View participants

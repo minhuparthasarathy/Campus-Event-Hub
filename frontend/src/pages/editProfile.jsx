@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { User, Phone, GraduationCap, Briefcase, Link2, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
+import { User, GraduationCap, Briefcase, Link2, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 function EditProfile() {
@@ -91,9 +91,12 @@ function EditProfile() {
                         .maybeSingle();
 
                     if (organiserData) {
-                        setOrgName(organiserData.organisation_name || organiserData.organization_name || "");
-                        setExperience(organiserData.experience !== undefined ? String(organiserData.experience) : "");
-                        setOrgNo(organiserData.organisation_number || organiserData.organiser_number || "");
+                        setOrgName(organiserData.organization_name || "");
+                        setExperience(organiserData.experience !== undefined && organiserData.experience !== null ? String(organiserData.experience) : "");
+                        setOrgNo(organiserData.organiser_number || "");
+                        setLinkedIn(organiserData.linkedin_url || "");
+                        setGithub(organiserData.github_url || "");
+                        setPortfolio(organiserData.portfolio_url || "");
                     }
                 }
             } catch (err) {
@@ -146,15 +149,32 @@ function EditProfile() {
 
                 if (studentError) throw studentError;
             } else if (role === 'organiser') {
+                if (linkedIn && !linkedIn.includes("linkedin.com")) {
+                    alert("Enter a valid LinkedIn URL");
+                    setSaving(false);
+                    return;
+                }
+                if (github && !github.includes("github.com")) {
+                    alert("Enter a valid GitHub URL");
+                    setSaving(false);
+                    return;
+                }
+                if (portfolio && !portfolio.startsWith("https://")) {
+                    alert("Portfolio URL must start with https://");
+                    setSaving(false);
+                    return;
+                }
+
                 const { error: organiserError } = await supabase
                     .from('organiser_profiles')
                     .upsert({
                         profile_id: userId,
-                        organisation_name: orgName,
-                        organization_name: orgName,
+                        organization_name: orgName.trim(),
                         experience: parseInt(experience, 10) || 0,
-                        organisation_number: orgNo,
-                        organiser_number: orgNo
+                        organiser_number: orgNo.trim(),
+                        linkedin_url: linkedIn.trim() || null,
+                        github_url: github.trim() || null,
+                        portfolio_url: portfolio.trim() || null
                     });
 
                 if (organiserError) throw organiserError;
@@ -392,6 +412,43 @@ function EditProfile() {
                                         onChange={(e) => setOrgNo(e.target.value)}
                                     />
                                 </div>
+                            </div>
+
+                            <div className="form-section-title">
+                                <Link2 size={18} />
+                                <span>Professional Links</span>
+                            </div>
+
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label>LinkedIn URL</label>
+                                    <input
+                                        type="url"
+                                        placeholder="https://linkedin.com/in/..."
+                                        value={linkedIn}
+                                        onChange={(e) => setLinkedIn(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>GitHub URL</label>
+                                    <input
+                                        type="url"
+                                        placeholder="https://github.com/..."
+                                        value={github}
+                                        onChange={(e) => setGithub(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="form-group">
+                                <label>Portfolio Website</label>
+                                <input
+                                    type="url"
+                                    placeholder="https://yourportfolio.dev"
+                                    value={portfolio}
+                                    onChange={(e) => setPortfolio(e.target.value)}
+                                />
                             </div>
                         </>
                     )}

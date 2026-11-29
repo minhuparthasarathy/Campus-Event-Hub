@@ -1,38 +1,143 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Mail, Lock, Sparkles, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
+import ResendVerificationBox from '../components/ResendVerificationBox';
+import {
+    formatAuthErrorMessage,
+    isEmailNotConfirmedError,
+    parseAuthCallbackUrl,
+    resolvePostLoginDestination,
+    validateCampusEmail
+} from '../utils/authVerification';
 
 function Login() {
     const navigate = useNavigate();
-    const [email, setEmail] = useState("");
+    const location = useLocation();
+    const prefilledEmail = location.state?.email || "";
+
+    const [initialCallback] = useState(() => (
+        typeof window !== 'undefined'
+            ? parseAuthCallbackUrl(window.location.search, window.location.hash)
+            : parseAuthCallbackUrl('', '')
+    ));
+
+    const [email, setEmail] = useState(prefilledEmail);
     const [password, setPassword] = useState("");
     const [showpass, setShowpass] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [continuing, setContinuing] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
+    const [verificationBanner, setVerificationBanner] = useState(null);
+    const [verifiedUser, setVerifiedUser] = useState(null);
+    const [showResendPanel, setShowResendPanel] = useState(false);
+
+    useEffect(() => {
+        if (!initialCallback.isExpiredOrInvalid && !initialCallback.isConfirmationCallback) {
+            return undefined;
+        }
+
+        let isMounted = true;
+
+        const handleAuthCallback = async () => {
+            if (initialCallback.isExpiredOrInvalid) {
+                if (!isMounted) return;
+                setVerificationBanner({
+                    type: 'error',
+                    message: 'Your verification link is invalid or has expired. Request a new verification email to continue.'
+                });
+                setShowResendPanel(true);
+                window.history.replaceState({}, document.title, '/login');
+                return;
+            }
+
+            try {
+                const { data, error } = await supabase.auth.getSession();
+                if (!isMounted) return;
+
+                if (error || !data?.session?.user || !data.session.user.email_confirmed_at) {
+                    setVerificationBanner({
+                        type: 'error',
+                        message: 'Your verification link is invalid or has expired. Request a new verification email to continue.'
+                    });
+                    setShowResendPanel(true);
+                } else {
+                    const confirmedUser = data.session.user;
+                    setVerifiedUser(confirmedUser);
+                    setEmail((current) => current || confirmedUser.email || "");
+                    setShowResendPanel(false);
+                    setVerificationBanner({
+                        type: 'success',
+                        message: `Email verified for ${confirmedUser.email}. Continue to your account or sign in below.`
+                    });
+                }
+            } catch (err) {
+                if (!isMounted) return;
+                setVerificationBanner({
+                    type: 'error',
+                    message: formatAuthErrorMessage(
+                        err,
+                        'Your verification link is invalid or has expired. Request a new verification email to continue.'
+                    )
+                });
+                setShowResendPanel(true);
+            } finally {
+                if (typeof window !== 'undefined') {
+                    window.history.replaceState({}, document.title, '/login');
+                }
+            }
+        };
+
+        handleAuthCallback();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [initialCallback]);
+
+    const handleContinueVerified = async () => {
+        if (!verifiedUser || continuing) return;
+        setContinuing(true);
+        setErrorMessage("");
+        try {
+            const destination = await resolvePostLoginDestination(supabase, verifiedUser, email);
+            if (!destination.verified || destination.reason === 'profile_missing') {
+                setErrorMessage(destination.message);
+                return;
+            }
+            navigate(destination.path, { state: destination.state });
+        } catch (err) {
+            setErrorMessage(formatAuthErrorMessage(err, 'Unable to continue to your account. Please sign in below.'));
+        } finally {
+            setContinuing(false);
+        }
+    };
 
     const handleLogin = async (e) => {
         if (e) e.preventDefault();
+        if (loading) return;
         setErrorMessage("");
+        setShowResendPanel(false);
 
-        if (password === "" && email === "") {
+        if (password === "" && email.trim() === "") {
             setErrorMessage("Enter both Email and password to proceed");
             return;
-        } else if (email === "") {
+        } else if (email.trim() === "") {
             setErrorMessage("Please enter an Email address");
             return;
         }
 
-        const cleanEmail = email.trim().toLowerCase();
-        if (!cleanEmail.endsWith("@citchennai.net") && !cleanEmail.endsWith("@gmail.com") && !cleanEmail.endsWith("@email.com")) {
-            setErrorMessage("Enter a valid email address (@citchennai.net, @gmail.com, or @email.com)");
+        const emailValidation = validateCampusEmail(email);
+        if (!emailValidation.valid) {
+            setErrorMessage(emailValidation.error);
             return;
         } else if (password === "") {
             setErrorMessage("Please enter your password");
             return;
         }
 
+        const cleanEmail = emailValidation.cleanEmail;
         setLoading(true);
         try {
             const { data, error } = await supabase.auth.signInWithPassword({
@@ -41,81 +146,35 @@ function Login() {
             });
 
             if (error) {
-                setErrorMessage(error.message);
-                setLoading(false);
+                if (isEmailNotConfirmedError(error)) {
+                    setErrorMessage("Please verify your email before logging in. Check your inbox for the verification link or request a new one below.");
+                    setShowResendPanel(true);
+                } else {
+                    setErrorMessage(formatAuthErrorMessage(error, "Sign in failed. Please check your credentials."));
+                }
                 return;
             }
 
             if (data.user) {
-                // Check if email is verified
-                if (!data.user.email_confirmed_at) {
-                    await supabase.auth.signOut();
-                    setErrorMessage("Please verify your email before logging in. Check your inbox for the verification link.");
-                    setLoading(false);
+                const destination = await resolvePostLoginDestination(supabase, data.user, cleanEmail);
+
+                if (!destination.verified) {
+                    setErrorMessage(destination.message);
+                    if (destination.reason === 'unverified') {
+                        setShowResendPanel(true);
+                    }
                     return;
                 }
 
-                // Fetch user role from profiles
-                const { data: profile, error: profileError } = await supabase
-                    .from('profiles')
-                    .select('role, name')
-                    .eq('id', data.user.id)
-                    .single();
-
-                if (profileError || !profile) {
-                    alert("Error fetching profile role. Redirecting to signup onboarding.");
-                    setLoading(false);
+                if (destination.reason === 'profile_missing') {
+                    setErrorMessage(destination.message);
                     return;
                 }
 
-                // Check if onboarding is completed by checking role-specific profile tables
-                if (profile.role === 'student') {
-                    const { data: studentProfile } = await supabase
-                        .from('student_profiles')
-                        .select('profile_id')
-                        .eq('profile_id', data.user.id)
-                        .maybeSingle();
-
-                    if (!studentProfile) {
-                        navigate('/studentform', {
-                            state: {
-                                userId: data.user.id,
-                                email: cleanEmail,
-                                name: profile.name
-                            }
-                        });
-                        setLoading(false);
-                        return;
-                    }
-                } else if (profile.role === 'organiser') {
-                    const { data: organiserProfile } = await supabase
-                        .from('organiser_profiles')
-                        .select('profile_id')
-                        .eq('profile_id', data.user.id)
-                        .maybeSingle();
-
-                    if (!organiserProfile) {
-                        navigate('/organiserform', {
-                            state: {
-                                userId: data.user.id,
-                                email: cleanEmail,
-                                name: profile.name
-                            }
-                        });
-                        setLoading(false);
-                        return;
-                    }
-                }
-
-                navigate(profile.role === 'student' ? '/studentDashboard' : '/organiserDashboard', {
-                    state: {
-                        userId: data.user.id,
-                        username: cleanEmail
-                    }
-                });
+                navigate(destination.path, { state: destination.state });
             }
         } catch (err) {
-            setErrorMessage(err.message || "An unexpected error occurred. Please try again.");
+            setErrorMessage(formatAuthErrorMessage(err, "An unexpected error occurred. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -133,10 +192,49 @@ function Login() {
                 <h1>Welcome Back</h1>
                 <p className="auth-subtitle">Sign in to your Campus Event Hub account</p>
 
+                {verificationBanner && (
+                    <div
+                        className={`form-feedback form-feedback--${verificationBanner.type}`}
+                        role="status"
+                        style={{ marginBottom: 18, marginTop: 0, display: 'flex', alignItems: 'flex-start', gap: 10 }}
+                    >
+                        {verificationBanner.type === 'success'
+                            ? <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                            : <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />}
+                        <span>{verificationBanner.message}</span>
+                    </div>
+                )}
+
+                {verifiedUser && (
+                    <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={handleContinueVerified}
+                        disabled={continuing}
+                        style={{ width: '100%', marginBottom: 20, padding: '14px' }}
+                    >
+                        <span>{continuing ? "Preparing Your Account..." : "Continue to Account"}</span>
+                        {!continuing && <ArrowRight size={18} />}
+                    </button>
+                )}
+
                 {errorMessage && (
-                    <div className="form-feedback form-feedback--error" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <AlertCircle size={18} />
+                    <div className="form-feedback form-feedback--error" style={{ marginBottom: 20, marginTop: 0, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                         <span>{errorMessage}</span>
+                    </div>
+                )}
+
+                {showResendPanel && (
+                    <div style={{ marginBottom: 20, padding: 14, borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+                        <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginTop: 0, marginBottom: 10 }}>
+                            Need a fresh confirmation link? Send another verification email below.
+                        </p>
+                        <ResendVerificationBox
+                            key={email}
+                            initialEmail={email}
+                            allowEmailEdit={!validateCampusEmail(email).valid}
+                        />
                     </div>
                 )}
 

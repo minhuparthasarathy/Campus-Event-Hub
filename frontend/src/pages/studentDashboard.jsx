@@ -20,7 +20,6 @@ function StudentDashboard({ addNotification }) {
     const [registeredEventIds, setRegisteredEventIds] = useState([]);
     const [registrations, setRegistrations] = useState([]);
     const [search, setSearch] = useState("");
-    const [pricingFilter, setPricingFilter] = useState('all');
     const [formatFilter, setFormatFilter] = useState('all');
     const [certificateFilter, setCertificateFilter] = useState('all');
     const [registrationFilter, setRegistrationFilter] = useState('all');
@@ -118,7 +117,7 @@ function StudentDashboard({ addNotification }) {
     const logRegistrationAudit = async ({ eventId, action, details }) => {
         try {
             await supabase
-                .from('registration_audits')
+                .from('registration_audit')
                 .insert([
                     {
                         event_id: eventId,
@@ -142,16 +141,6 @@ function StudentDashboard({ addNotification }) {
                 max_participants: event.max_participants,
                 registration_deadline: event.registration_deadline
             }
-        });
-    };
-
-    const loadRazorpayScript = () => {
-        return new Promise((resolve) => {
-            const script = document.createElement("script");
-            script.src = "https://checkout.razorpay.com/v1/checkout.js";
-            script.onload = () => resolve(true);
-            script.onerror = () => resolve(false);
-            document.body.appendChild(script);
         });
     };
 
@@ -219,6 +208,12 @@ function StudentDashboard({ addNotification }) {
     }, [userId, email, navigate, refreshStudentData]);
 
     const handleRegister = async (event) => {
+        if (!userId) {
+            alert("Please sign in to register for events.");
+            navigate('/login');
+            return;
+        }
+
         const reason = getRegistrationBlockReason(event);
         if (reason) {
             await logRegistrationBlock(event, reason);
@@ -230,122 +225,49 @@ function StudentDashboard({ addNotification }) {
             return;
         }
 
-        if (event.type === 'paid') {
-            const res = await loadRazorpayScript();
-            if (!res) {
-                alert("Failed to load Razorpay checkout script. Please try again.");
-                return;
-            }
+        if (registeredEventIds.includes(event.id)) {
+            alert("You are already registered for this event.");
+            return;
+        }
 
+        const { error } = await supabase
+            .from('registrations')
+            .insert([
+                {
+                    event_id: event.id,
+                    student_id: userId,
+                    payment_status: 'free'
+                }
+            ]);
+
+        if (error) {
             await logRegistrationAudit({
                 eventId: event.id,
-                action: 'PAYMENT_INITIATED',
+                action: 'REGISTRATION_FAILED',
                 details: {
-                    amount: event.price,
-                    currency: 'INR',
-                    type: event.type
+                    error: error.message,
+                    type: 'free'
                 }
             });
-
-            const options = {
-                key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_dummykeyid",
-                amount: parseFloat(event.price) * 100, // paise
-                currency: "INR",
-                name: "Campus Event Hub",
-                description: `Register for ${event.title}`,
-                handler: async function (response) {
-                    const { error } = await supabase
-                        .from('registrations')
-                        .insert([
-                            {
-                                event_id: event.id,
-                                student_id: userId,
-                                payment_id: response.razorpay_payment_id,
-                                payment_status: 'completed'
-                            }
-                        ]);
-                    if (error) {
-                        await logRegistrationAudit({
-                            eventId: event.id,
-                            action: 'PAYMENT_FAILED',
-                            details: {
-                                error: error.message,
-                                payment_id: response.razorpay_payment_id,
-                                amount: event.price
-                            }
-                        });
-                        alert("Failed to save registration: " + error.message);
-                    } else {
-                        await logRegistrationAudit({
-                            eventId: event.id,
-                            action: 'PAYMENT_COMPLETED',
-                            details: {
-                                payment_id: response.razorpay_payment_id,
-                                amount: event.price
-                            }
-                        });
-                        alert(`Registered successfully! Payment ID: ${response.razorpay_payment_id}`);
-                        if (addNotification) {
-                            addNotification({
-                                type: 'success',
-                                title: 'Registration confirmed',
-                                message: `Your registration for ${event.title} was successful.`
-                            });
-                        }
-                        await refreshStudentData(userId);
-                        setActiveEvent(null);
-                    }
-                },
-                prefill: {
-                    name: name,
-                    email: email
-                },
-                theme: {
-                    color: "#8B5CF6"
-                }
-            };
-            const rzp = new window.Razorpay(options);
-            rzp.open();
+            alert("Failed to register: " + error.message);
         } else {
-            // Free event registration
-            const { error } = await supabase
-                .from('registrations')
-                .insert([
-                    {
-                        event_id: event.id,
-                        student_id: userId,
-                        payment_status: 'completed'
-                    }
-                ]);
-            if (error) {
-                await logRegistrationAudit({
-                    eventId: event.id,
-                    action: 'REGISTRATION_FAILED',
-                    details: {
-                        error: error.message,
-                        type: event.type
-                    }
-                });
-                alert("Failed to register: " + error.message);
-            } else {
-                await logRegistrationAudit({
-                    eventId: event.id,
-                    action: 'REGISTERED',
-                    details: {
-                        payment_status: 'completed'
-                    }
-                });
-                alert(`Registered successfully for ${event.title}!`);
-                if (addNotification) {
-                    addNotification({
-                        type: 'success',
-                        title: 'Registration confirmed',
-                        message: `Your registration for ${event.title} was successful.`
-                    });
+            await logRegistrationAudit({
+                eventId: event.id,
+                action: 'REGISTERED',
+                details: {
+                    payment_status: 'free'
                 }
-                await refreshStudentData(userId);
-                setActiveEvent(null);
+            });
+            alert(`Registered successfully for ${event.title}!`);
+            if (addNotification) {
+                addNotification({
+                    type: 'success',
+                    title: 'Registration confirmed',
+                    message: `Your registration for ${event.title} was successful.`
+                });
             }
+            await refreshStudentData(userId);
+            setActiveEvent(null);
         }
     };
 
@@ -394,10 +316,6 @@ function StudentDashboard({ addNotification }) {
         const searchTerm = search.trim().toLowerCase();
         const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
             || (event.category || '').toLowerCase().includes(searchTerm);
-        const isPaid = event.type === 'paid' && Number(event.price) > 0;
-        const matchesPricing = pricingFilter === 'all'
-            || (pricingFilter === 'paid' && isPaid)
-            || (pricingFilter === 'free' && !isPaid);
         const mode = String(event.mode || '').toLowerCase();
         const matchesFormat = formatFilter === 'all'
             || mode === formatFilter
@@ -409,7 +327,6 @@ function StudentDashboard({ addNotification }) {
             || (certificateFilter === 'none' && !hasCertificate);
 
         return matchesSearch
-            && matchesPricing
             && matchesFormat
             && matchesCertificate;
     };
@@ -428,7 +345,6 @@ function StudentDashboard({ addNotification }) {
     ));
 
     const hasActiveFilters = search.trim() !== ""
-        || pricingFilter !== 'all'
         || formatFilter !== 'all'
         || certificateFilter !== 'all'
         || registrationFilter !== 'all';
@@ -443,7 +359,6 @@ function StudentDashboard({ addNotification }) {
 
     const clearFilters = () => {
         setSearch("");
-        setPricingFilter("all");
         setFormatFilter("all");
         setCertificateFilter("all");
         setRegistrationFilter("all");
@@ -478,19 +393,6 @@ function StudentDashboard({ addNotification }) {
                         </div>
 
                         <div className="event-filters" aria-label="Filter events">
-                            <label>
-                                <span style={{ color: 'var(--text-muted)' }}>Event Type:</span>
-                                <select
-                                    aria-label="Event type"
-                                    value={pricingFilter}
-                                    onChange={(e) => setPricingFilter(e.target.value)}
-                                >
-                                    <option value="all">All</option>
-                                    <option value="free">Free</option>
-                                    <option value="paid">Paid</option>
-                                </select>
-                            </label>
-
                             <label>
                                 <span style={{ color: 'var(--text-muted)' }}>Registration Status:</span>
                                 <select

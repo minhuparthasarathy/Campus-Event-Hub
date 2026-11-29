@@ -1,20 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { 
-    Sparkles, 
-    ArrowRight, 
-    Play, 
-    Calendar, 
-    Users, 
-    Award, 
-    Shield, 
-    Search, 
-    CheckCircle2, 
-    CreditCard, 
+import {
+    Sparkles,
+    ArrowRight,
+    Play,
+    Calendar,
+    Users,
+    Award,
+    Shield,
+    Tag,
     Bell,
-    Layers,
-    ChevronRight,
-    TrendingUp
+    Layers
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
@@ -100,7 +96,7 @@ function Home() {
             </h1>
 
             <p className="home-caption">
-                Discover exciting campus events, connect with passionate communities, 
+                Discover exciting campus events, connect with passionate communities,
                 participate in hackathons, and turn your ambitious ideas into reality.
             </p>
 
@@ -166,8 +162,8 @@ function Home() {
                             <span>Participants</span>
                         </div>
                         <div className="preview-nav-item">
-                            <CreditCard size={16} />
-                            <span>Revenue</span>
+                            <Tag size={16} />
+                            <span>Free Access</span>
                         </div>
                         <div className="preview-nav-item">
                             <Bell size={16} />
@@ -193,8 +189,8 @@ function Home() {
                                 <strong>12 Active</strong>
                             </div>
                             <div className="preview-metric-card">
-                                <span>Total Revenue</span>
-                                <strong style={{ color: '#4ade80' }}>Rs. 48,500</strong>
+                                <span>Event Pricing</span>
+                                <strong style={{ color: '#4ade80' }}>100% Free</strong>
                             </div>
                             <div className="preview-metric-card">
                                 <span>Verified Certificates</span>
@@ -326,10 +322,10 @@ function Home() {
 
                     <div className="feature-box">
                         <div className="feature-icon-wrapper">
-                            <CreditCard size={24} />
+                            <Tag size={24} />
                         </div>
-                        <h4>Seamless Razorpay Checkout</h4>
-                        <p>Securely register for paid flagship competitions and masterclasses with instant payment confirmations.</p>
+                        <h4>100% Free Campus Events</h4>
+                        <p>Every workshop, hackathon, and club meetup is completely free for students to register with zero payment friction.</p>
                     </div>
 
                     <div className="feature-box">
@@ -353,7 +349,7 @@ function Home() {
                             <Users size={24} />
                         </div>
                         <h4>Organiser Cockpit</h4>
-                        <p>Full suite participant management, revenue tracking, check-in validation, and event management tools.</p>
+                        <p>Full suite participant management, attendee limits, check-in validation, and event management tools.</p>
                     </div>
 
                     <div className="feature-box">
@@ -390,13 +386,13 @@ function Home() {
                         <span>For Organizers</span>
                     </h2>
                     <p style={{ fontSize: '0.9rem', marginBottom: 20 }}>
-                        Launch flagship events, manage ticket capacities, and track revenues in real time.
+                        Launch flagship events, manage attendee capacities, and engage students in real time.
                     </p>
                     <div className="home-capability-pills">
                         <span className="home-capability-pill"><span aria-hidden="true" />Host Hackathons & Summits</span>
                         <span className="home-capability-pill"><span aria-hidden="true" />Organize Technical Workshops</span>
                         <span className="home-capability-pill"><span aria-hidden="true" />Automate Registration Limits</span>
-                        <span className="home-capability-pill"><span aria-hidden="true" />Track Revenue & Attendees</span>
+                        <span className="home-capability-pill"><span aria-hidden="true" />Manage Attendees & Rosters</span>
                     </div>
                 </div>
             </section>

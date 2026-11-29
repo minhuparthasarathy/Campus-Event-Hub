@@ -2,13 +2,13 @@
 
 A full-stack campus event management platform that simplifies event discovery, registration, and participant management for students and event organizers.
 
-Campus Event Hub provides dedicated student and organizer workflows, with Supabase powering authentication and database operations and Razorpay supporting paid event registrations.
+Campus Event Hub provides dedicated student and organizer workflows, with Supabase powering authentication and database operations and 100% free event registrations across the campus.
 
 ## Overview
 
 Managing campus events often involves scattered announcements, manual registrations, and difficulty tracking participants. Campus Event Hub brings these activities together in one platform.
 
-Students can discover campus events and register for free or paid events, while organizers can create events and manage registrations through dedicated dashboards.
+Students can discover campus events and register for free events with a single click, while organizers can create events and manage registrations through dedicated dashboards.
 
 The application combines a React frontend with a PostgreSQL database managed through Supabase, using database-level safeguards to maintain registration consistency.
 
@@ -17,10 +17,9 @@ The application combines a React frontend with a PostgreSQL database managed thr
 ### Student Dashboard
 
 - **Event Discovery:** Browse available campus events.
-- **Event Registration:** Register for free and paid events.
+- **Event Registration:** Register for free events with instant confirmation.
 - **Student Onboarding:** Complete a student profile before accessing the student dashboard.
 - **Registration Validation:** Apply event deadlines and capacity restrictions.
-- **Paid Registrations:** Integrate Razorpay checkout for paid events.
 
 ### Organizer Dashboard
 
@@ -46,7 +45,6 @@ The application combines a React frontend with a PostgreSQL database managed thr
 | JavaScript / JSX | Application logic and UI components |
 | Supabase | Authentication and backend services |
 | PostgreSQL | Relational database |
-| Razorpay | Payment checkout for paid events |
 | SQL | Database schema, triggers, and constraints |
 
 ## Project Structure
@@ -77,7 +75,6 @@ The tree highlights key files from the repository description; other frontend co
 - Node.js 16 or later, subject to the project's dependency requirements.
 - npm.
 - A Supabase project.
-- Razorpay credentials if you intend to test paid event registration.
 
 ### 1. Clone the Repository
 
@@ -156,10 +153,8 @@ The database triggers help maintain authoritative registration counts and protec
 1. Students sign in and complete the required profile information.
 2. Students browse available campus events.
 3. The application checks event deadlines and available capacity.
-4. Students register for free events or proceed through Razorpay checkout for paid events.
+4. Students register for free events with one-click instant confirmation.
 5. Database operations maintain registration records and event counts.
-
-**Payment security note:** A client-side Razorpay checkout alone does not establish that a payment is genuine. Production deployment should verify payments on a trusted server and use verified webhooks or equivalent server-side validation before confirming paid registrations.
 
 ## Key Implementation Highlights
 
@@ -168,11 +163,11 @@ The database triggers help maintain authoritative registration counts and protec
 - Database triggers for consistent registration counts.
 - Registration deadline and capacity validation.
 - Supabase integration for authentication and data access.
-- Conditional loading of the Razorpay checkout script for paid events.
+- 100% free event registration policy.
 
 ## Future Improvements
 
-- Add automated tests for registration and payment flows.
+- Add automated tests for registration workflows.
 - Strengthen server-side payment verification.
 - Move critical profile and registration checks into trusted backend operations where appropriate.
 - Improve event search, filtering, and discovery.

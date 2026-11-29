@@ -1,7 +1,6 @@
 import React from 'react';
 import { Calendar, MapPin, Award, Tag, ArrowRight } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
-import { formatEventRevenue } from '../utils/eventRevenue';
 import { isCertificateProvided } from '../utils/eventCertificates';
 
 function formatEventDate(date) {
@@ -15,7 +14,6 @@ function formatEventDate(date) {
 
 function EventCard({ event, onView, organizerView = false, isRegistered = false, isOwnEvent = false }) {
     if (!event) return null;
-    const isPaid = event.type === 'paid' && Number(event.price) > 0;
 
     return (
         <article className="event-card">
@@ -47,8 +45,8 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
                         <MapPin size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: -1 }} />
                         {event.mode || 'Format TBA'}
                     </span>
-                    <span className="event-badge" style={{ color: isPaid ? 'var(--text-primary)' : '#4ade80', borderColor: isPaid ? 'var(--border)' : 'rgba(34, 197, 94, 0.3)' }}>
-                        {isPaid ? `Rs. ${event.price}` : 'Free'}
+                    <span className="event-badge" style={{ color: '#4ade80', borderColor: 'rgba(34, 197, 94, 0.3)' }}>
+                        Free
                     </span>
                     {isCertificateProvided(event) && (
                         <span className="event-badge certificate-provided-badge">
@@ -62,8 +60,8 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
 
                 {organizerView && (
                     <div className="event-card-revenue" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span>Revenue:</span>
-                        <strong style={{ color: '#4ade80' }}>{formatEventRevenue(event)}</strong>
+                        <span>Access:</span>
+                        <strong style={{ color: '#4ade80' }}>Free</strong>
                     </div>
                 )}
 

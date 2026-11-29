@@ -67,7 +67,6 @@ function EventDetailsforstudent() {
     }
 
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
-    const isPaid = event.type === 'paid' && Number(event.price) > 0;
 
     return (
         <div className="dashboard-container" style={{ maxWidth: 960 }}>
@@ -97,8 +96,8 @@ function EventDetailsforstudent() {
                         <div className="event-badges" style={{ marginBottom: 10 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: isPaid ? 'var(--text-primary)' : '#4ade80' }}>
-                                {isPaid ? `Rs. ${event.price}` : 'Free'}
+                            <span className="event-badge" style={{ color: '#4ade80' }}>
+                                Free
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">

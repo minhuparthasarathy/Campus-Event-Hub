@@ -20,6 +20,8 @@ export const isSupabaseConfigured = Boolean(
     localStorage.removeItem('campus-event-hub-mock-session');
     localStorage.removeItem('campus-event-hub-mock-events');
     localStorage.removeItem('campus-event-hub-mock-registrations');
-  } catch { }
+  } catch {
+    // Ignore storage access errors in restricted browser environments.
+  }
 
   export const supabase = createClient(supabaseUrl, supabaseAnonKey);

@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Pencil, Calendar, Clock, MapPin, User, AlertCircle, Users, Award, ShieldCheck, ArrowLeft, DollarSign } from 'lucide-react';
+import { Pencil, Calendar, Clock, MapPin, AlertCircle, Award, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
-import { formatEventRevenue } from '../utils/eventRevenue';
 import { isCertificateProvided } from '../utils/eventCertificates';
 
 function EventDetailsfororganiser() {
@@ -59,7 +58,6 @@ function EventDetailsfororganiser() {
     if (!event) return null;
 
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
-    const isPaid = event.type === 'paid' && Number(event.price) > 0;
 
     return (
         <div className="dashboard-container" style={{ maxWidth: 960 }}>
@@ -99,8 +97,8 @@ function EventDetailsfororganiser() {
                         <div className="event-badges" style={{ marginBottom: 10 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: isPaid ? 'var(--text-primary)' : '#4ade80' }}>
-                                {isPaid ? `Rs. ${event.price}` : 'Free'}
+                            <span className="event-badge" style={{ color: '#4ade80' }}>
+                                Free
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">
@@ -127,10 +125,10 @@ function EventDetailsfororganiser() {
                     }}>
                         <div>
                             <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                                Total Event Revenue
+                                Event Access
                             </span>
                             <strong style={{ fontSize: '1.4rem', color: '#4ade80' }}>
-                                {formatEventRevenue(event)}
+                                100% Free
                             </strong>
                         </div>
 

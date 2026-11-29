@@ -42,31 +42,31 @@ const DEFAULT_EVENT_IMAGES = {
 
 const eventTemplates = [
     { title: 'Campus CodeSprint: Sustainable Tech', category: 'Hackathon', mode: 'online', price: 0, certificate: true, day: 1, start: '09:00', end: '17:00', venue: 'Online', capacity: 120, club: 'Coding Club' },
-    { title: 'React Essentials Workshop', category: 'Workshop', mode: 'online', price: 150, certificate: true, day: 2, start: '10:00', end: '13:00', venue: 'Online', capacity: 80, club: 'Web Development Club' },
+    { title: 'React Essentials Workshop', category: 'Workshop', mode: 'online', price: 0, certificate: true, day: 2, start: '10:00', end: '13:00', venue: 'Online', capacity: 80, club: 'Web Development Club' },
     { title: 'Building Better Student Startups', category: 'Tech Talk', mode: 'offline', price: 0, certificate: false, day: 3, start: '14:00', end: '15:30', venue: 'Seminar Hall A', capacity: 100, club: 'Entrepreneurship Cell' },
-    { title: 'Campus Cultural Showcase', category: 'Cultural', mode: 'offline', price: 100, certificate: false, day: 4, start: '17:00', end: '20:00', venue: 'Open-Air Auditorium', capacity: 300, club: 'Fine Arts Society' },
-    { title: 'Inter-Department Badminton Cup', category: 'Sports', mode: 'offline', price: 50, certificate: true, day: 5, start: '08:00', end: '12:00', venue: 'Indoor Sports Complex', capacity: 64, club: 'Sports Council' },
+    { title: 'Campus Cultural Showcase', category: 'Cultural', mode: 'offline', price: 0, certificate: false, day: 4, start: '17:00', end: '20:00', venue: 'Open-Air Auditorium', capacity: 300, club: 'Fine Arts Society' },
+    { title: 'Inter-Department Badminton Cup', category: 'Sports', mode: 'offline', price: 0, certificate: true, day: 5, start: '08:00', end: '12:00', venue: 'Indoor Sports Complex', capacity: 64, club: 'Sports Council' },
     { title: 'AI for Everyday Campus Life', category: 'Workshop', mode: 'online', price: 0, certificate: true, day: 6, start: '11:00', end: '13:00', venue: 'Online', capacity: 90, club: 'AI Society' },
-    { title: 'Open Source Spring Hackathon', category: 'Hackathon', mode: 'offline', price: 250, certificate: true, day: 7, start: '09:00', end: '18:00', venue: 'Innovation Lab', capacity: 150, club: 'Open Source Community' },
+    { title: 'Open Source Spring Hackathon', category: 'Hackathon', mode: 'offline', price: 0, certificate: true, day: 7, start: '09:00', end: '18:00', venue: 'Innovation Lab', capacity: 150, club: 'Open Source Community' },
     { title: 'Designing Accessible Digital Products', category: 'Tech Talk', mode: 'online', price: 0, certificate: false, day: 8, start: '16:00', end: '17:30', venue: 'Online', capacity: 110, club: 'Design Collective' },
     { title: 'Photography Walk: Campus Stories', category: 'Cultural', mode: 'offline', price: 0, certificate: false, day: 9, start: '07:00', end: '10:00', venue: 'Main Campus Gate', capacity: 35, club: 'Photography Club' },
-    { title: 'Beginner-Friendly Futsal Meetup', category: 'Sports', mode: 'offline', price: 30, certificate: false, day: 10, start: '16:00', end: '18:00', venue: 'North Field', capacity: 40, club: 'Football Club' },
-    { title: 'Git and GitHub in Practice', category: 'Workshop', mode: 'offline', price: 75, certificate: true, day: 11, start: '13:00', end: '16:00', venue: 'Computer Lab 2', capacity: 55, club: 'Coding Club' },
+    { title: 'Beginner-Friendly Futsal Meetup', category: 'Sports', mode: 'offline', price: 0, certificate: false, day: 10, start: '16:00', end: '18:00', venue: 'North Field', capacity: 40, club: 'Football Club' },
+    { title: 'Git and GitHub in Practice', category: 'Workshop', mode: 'offline', price: 0, certificate: true, day: 11, start: '13:00', end: '16:00', venue: 'Computer Lab 2', capacity: 55, club: 'Coding Club' },
     { title: 'HealthTech Innovation Challenge', category: 'Hackathon', mode: 'online', price: 0, certificate: true, day: 12, start: '10:00', end: '18:00', venue: 'Online', capacity: 180, club: 'Biomedical Engineering Society' },
     { title: 'Careers in Cloud Engineering', category: 'Tech Talk', mode: 'offline', price: 0, certificate: true, day: 13, start: '15:00', end: '16:30', venue: 'Auditorium B', capacity: 140, club: 'Cloud Computing Club' },
-    { title: 'Acoustic Evening on the Quad', category: 'Cultural', mode: 'offline', price: 80, certificate: false, day: 14, start: '18:00', end: '21:00', venue: 'Central Quad', capacity: 250, club: 'Music Society' },
-    { title: 'Campus 5K Fun Run', category: 'Sports', mode: 'offline', price: 100, certificate: true, day: 15, start: '06:30', end: '09:00', venue: 'Campus Track', capacity: 200, club: 'Athletics Club' },
-    { title: 'Data Visualization with Python', category: 'Workshop', mode: 'online', price: 200, certificate: true, day: 16, start: '10:00', end: '13:00', venue: 'Online', capacity: 75, club: 'Data Science Society' },
-    { title: 'FinTech for Good Hackathon', category: 'Hackathon', mode: 'offline', price: 150, certificate: true, day: 17, start: '09:30', end: '18:30', venue: 'Startup Studio', capacity: 100, club: 'FinTech Society' },
+    { title: 'Acoustic Evening on the Quad', category: 'Cultural', mode: 'offline', price: 0, certificate: false, day: 14, start: '18:00', end: '21:00', venue: 'Central Quad', capacity: 250, club: 'Music Society' },
+    { title: 'Campus 5K Fun Run', category: 'Sports', mode: 'offline', price: 0, certificate: true, day: 15, start: '06:30', end: '09:00', venue: 'Campus Track', capacity: 200, club: 'Athletics Club' },
+    { title: 'Data Visualization with Python', category: 'Workshop', mode: 'online', price: 0, certificate: true, day: 16, start: '10:00', end: '13:00', venue: 'Online', capacity: 75, club: 'Data Science Society' },
+    { title: 'FinTech for Good Hackathon', category: 'Hackathon', mode: 'offline', price: 0, certificate: true, day: 17, start: '09:30', end: '18:30', venue: 'Startup Studio', capacity: 100, club: 'FinTech Society' },
     { title: 'Responsible AI: From Research to Product', category: 'Tech Talk', mode: 'online', price: 0, certificate: false, day: 18, start: '14:00', end: '15:30', venue: 'Online', capacity: 130, club: 'AI Society' },
-    { title: 'Student Theatre: New Voices', category: 'Cultural', mode: 'offline', price: 60, certificate: false, day: 19, start: '18:30', end: '20:30', venue: 'Black Box Theatre', capacity: 120, club: 'Drama Society' },
-    { title: 'Table Tennis Doubles Challenge', category: 'Sports', mode: 'offline', price: 40, certificate: true, day: 20, start: '10:00', end: '14:00', venue: 'Recreation Center', capacity: 48, club: 'Table Tennis Club' },
+    { title: 'Student Theatre: New Voices', category: 'Cultural', mode: 'offline', price: 0, certificate: false, day: 19, start: '18:30', end: '20:30', venue: 'Black Box Theatre', capacity: 120, club: 'Drama Society' },
+    { title: 'Table Tennis Doubles Challenge', category: 'Sports', mode: 'offline', price: 0, certificate: true, day: 20, start: '10:00', end: '14:00', venue: 'Recreation Center', capacity: 48, club: 'Table Tennis Club' },
     { title: 'Modern CSS Layouts Lab', category: 'Workshop', mode: 'offline', price: 0, certificate: true, day: 21, start: '13:30', end: '16:00', venue: 'Design Lab 1', capacity: 45, club: 'Web Development Club' },
-    { title: 'Green Campus Innovation Hack', category: 'Hackathon', mode: 'online', price: 100, certificate: true, day: 22, start: '09:00', end: '17:00', venue: 'Online', capacity: 160, club: 'Environment Club' },
+    { title: 'Green Campus Innovation Hack', category: 'Hackathon', mode: 'online', price: 0, certificate: true, day: 22, start: '09:00', end: '17:00', venue: 'Online', capacity: 160, club: 'Environment Club' },
     { title: 'Cybersecurity: A Student Perspective', category: 'Tech Talk', mode: 'offline', price: 0, certificate: true, day: 23, start: '11:00', end: '12:30', venue: 'Lecture Theatre 4', capacity: 90, club: 'Cybersecurity Club' },
-    { title: 'International Food and Culture Fair', category: 'Cultural', mode: 'offline', price: 120, certificate: false, day: 24, start: '12:00', end: '17:00', venue: 'Student Center Courtyard', capacity: 350, club: 'International Students Association' },
+    { title: 'International Food and Culture Fair', category: 'Cultural', mode: 'offline', price: 0, certificate: false, day: 24, start: '12:00', end: '17:00', venue: 'Student Center Courtyard', capacity: 350, club: 'International Students Association' },
     { title: 'Volleyball Mixed Teams Meetup', category: 'Sports', mode: 'offline', price: 0, certificate: false, day: 26, start: '15:00', end: '18:00', venue: 'South Volleyball Courts', capacity: 60, club: 'Volleyball Club' },
-    { title: 'Product Thinking for Engineers', category: 'Workshop', mode: 'online', price: 175, certificate: true, day: 29, start: '15:00', end: '17:00', venue: 'Online', capacity: 85, club: 'Product Community' }
+    { title: 'Product Thinking for Engineers', category: 'Workshop', mode: 'online', price: 0, certificate: true, day: 29, start: '15:00', end: '17:00', venue: 'Online', capacity: 85, club: 'Product Community' }
 ];
 
 function dateAfterDays(days) {
@@ -176,8 +176,8 @@ async function seedEvents() {
                 contact_email: 'events@campus.example',
                 contact_phone: '9876543210',
                 banner_url: getDefaultEventImage(template.category, template.mode),
-                type: template.price === 0 ? 'free' : 'paid',
-                price: template.price,
+                type: 'free',
+                price: 0.0,
                 certificate_provided: certificateProvided,
                 certificate_available: certificateProvided
             };
