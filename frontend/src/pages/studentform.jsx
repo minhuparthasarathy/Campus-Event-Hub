@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { User, Phone, GraduationCap, Link2, Sparkles, ArrowRight, Calendar, AlertCircle } from 'lucide-react';
+import { User, Phone, GraduationCap, Link2, ArrowRight, AlertCircle } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 function Studentform() {
@@ -42,8 +42,8 @@ function Studentform() {
                     .select('name')
                     .eq('id', user.id)
                     .single();
-                if (profile && !name) {
-                    setName(profile.name || "");
+                if (profile?.name) {
+                    setName((currentName) => currentName || profile.name);
                 }
             } else {
                 alert("Please log in to set up your profile");

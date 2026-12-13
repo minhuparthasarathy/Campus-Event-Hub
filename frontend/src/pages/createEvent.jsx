@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
+import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, IndianRupee } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
+import { isValidUpiId } from '../utils/eventPayments';
 
 function CreateEvent() {
     const navigate = useNavigate();
@@ -23,6 +24,11 @@ function CreateEvent() {
     const [venue, setVenue] = useState("");
     const [maxParticipants, setMaxParticipants] = useState("");
     const [deadline, setDeadline] = useState("");
+    const [type, setType] = useState("1");
+    const [price, setPrice] = useState("");
+    const [pocName, setPocName] = useState("");
+    const [pocUpiId, setPocUpiId] = useState("");
+    const [status, setStatus] = useState("published");
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -45,6 +51,17 @@ function CreateEvent() {
                 if (error || !profile || profile.role !== 'organiser') {
                     alert("Access denied: Only accounts registered with the 'organiser' role are allowed to create events.");
                     navigate('/login');
+                    return;
+                }
+
+                const { data: payoutAccount } = await supabase
+                    .from('organiser_payout_accounts')
+                    .select('account_holder_name, upi_id')
+                    .eq('profile_id', user.id)
+                    .maybeSingle();
+                if (payoutAccount) {
+                    setPocName((current) => current || payoutAccount.account_holder_name || "");
+                    setPocUpiId((current) => current || payoutAccount.upi_id || "");
                 }
             } else {
                 alert("Please log in to create events");
@@ -122,6 +139,25 @@ function CreateEvent() {
             return;
         }
 
+        const isPaid = type === "2";
+        const parsedPrice = isPaid ? Number.parseFloat(price) : 0.0;
+        const cleanPocName = (pocName || organiserName).trim();
+        const cleanPocUpi = pocUpiId.trim();
+        if (isPaid) {
+            if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 50000) {
+                alert("Paid event ticket price must be between Rs. 1 and Rs. 50,000.");
+                return;
+            }
+            if (cleanPocName.length < 3) {
+                alert("Enter the Event POC / Club Name receiving the UPI payment.");
+                return;
+            }
+            if (!isValidUpiId(cleanPocUpi)) {
+                alert("Enter a valid POC UPI ID (e.g., clubpoc@okicici) so students can scan & pay directly.");
+                return;
+            }
+        }
+
         const categoryMap = {
             "1": "Workshop",
             "2": "Hackathon",
@@ -180,11 +216,13 @@ function CreateEvent() {
                         contact_email: email,
                         contact_phone: num,
                         banner_url: bannerUrl,
-                        type: "free",
-                        price: 0.0,
+                        type: isPaid ? "paid" : "free",
+                        price: isPaid ? Number(parsedPrice.toFixed(2)) : 0.0,
+                        poc_name: isPaid ? cleanPocName : null,
+                        poc_upi_id: isPaid ? cleanPocUpi : null,
                         certificate_provided: certificate === "1",
                         certificate_available: certificate === "1",
-                        status: "published"
+                        status
                     }
                 ]);
 
@@ -394,22 +432,11 @@ function CreateEvent() {
 
                     <div className="form-grid-2">
                         <div className="form-group">
-                            <label>Event Access</label>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                height: 44,
-                                padding: '0 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(34, 197, 94, 0.1)',
-                                border: '1px solid rgba(34, 197, 94, 0.3)',
-                                color: '#4ade80',
-                                fontWeight: 700,
-                                fontSize: '0.9rem',
-                                letterSpacing: '0.04em'
-                            }}>
-                                100% FREE EVENT
-                            </div>
+                            <label><span>*</span>Event Pricing</label>
+                            <select required value={type} onChange={(e) => setType(e.target.value)}>
+                                <option value="1">Free Event (Rs. 0)</option>
+                                <option value="2">Paid Ticket Event (Direct UPI QR)</option>
+                            </select>
                         </div>
 
                         <div className="form-group">
@@ -421,6 +448,55 @@ function CreateEvent() {
                             </select>
                         </div>
                     </div>
+
+                    {type === "2" && (
+                        <>
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label><span>*</span>Ticket Price (INR)</label>
+                                    <div style={{ position: 'relative' }}>
+                                        <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="50000"
+                                            step="1"
+                                            placeholder="e.g. 500"
+                                            required
+                                            style={{ paddingLeft: 38 }}
+                                            value={price}
+                                            onChange={(e) => setPrice(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="form-group">
+                                    <label><span>*</span>POC / Payee Name</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. CIT Coding Club POC"
+                                        required
+                                        value={pocName}
+                                        onChange={(e) => setPocName(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="form-group">
+                                <label><span>*</span>POC UPI ID (Students scan & pay directly to this UPI)</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. clubpoc@okicici"
+                                    required
+                                    value={pocUpiId}
+                                    onChange={(e) => setPocUpiId(e.target.value)}
+                                />
+                                <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                                    A dynamic UPI QR code for Rs. {price || '0'} will be generated automatically for students, and you verify their UTR in Organiser Cockpit.
+                                </small>
+                            </div>
+                        </>
+                    )}
 
                     {/* Section 5: Contact Info & Media */}
                     <div className="form-section-title">
@@ -462,6 +538,14 @@ function CreateEvent() {
                         )}
                     </div>
 
+                    <div className="form-group">
+                        <label><span>*</span>Publish Status</label>
+                        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                            <option value="published">Publish Immediately (Visible to Students)</option>
+                            <option value="draft">Save as Draft (Hidden from Students)</option>
+                        </select>
+                    </div>
+
                     <div className="form-actions-row">
                         <Link to="/organiserDashboard" className="button button-secondary">
                             Cancel
@@ -472,7 +556,7 @@ function CreateEvent() {
                             disabled={loading}
                             style={{ padding: '14px 36px' }}
                         >
-                            <span>{loading ? "Publishing Event..." : "Publish Event"}</span>
+                            <span>{loading ? "Saving Event..." : status === 'draft' ? "Save Draft" : "Publish Event"}</span>
                             {!loading && <ArrowRight size={18} />}
                         </button>
                     </div>

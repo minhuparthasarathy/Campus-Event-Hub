@@ -69,10 +69,18 @@ create table if not exists public.events (
     banner_url text,
 
     type text not null default 'free'
-        check (type = 'free'),
+        check (type in ('free', 'paid')),
 
-    price numeric default 0.0
-        check (price = 0.0),
+    price numeric default 0.0,
+
+    poc_name text,
+    poc_upi_id text,
+
+    constraint events_type_price_check check (
+        (type = 'free' and coalesce(price, 0.0) = 0.0)
+        or
+        (type = 'paid' and price is not null and price >= 1.0)
+    ),
 
     certificate_available boolean default false,
     certificate_provided boolean not null default false,
@@ -192,27 +200,37 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+    target_event_id uuid;
 begin
-    if (TG_OP = 'INSERT') then
-        update public.events
-        set current_registrations = current_registrations + 1
-        where id = new.event_id;
+    if (TG_OP = 'DELETE') then
+        target_event_id := old.event_id;
+    else
+        target_event_id := new.event_id;
+    end if;
 
-    elsif (TG_OP = 'DELETE') then
+    if target_event_id is not null then
         update public.events
-        set current_registrations = greatest(current_registrations - 1, 0)
+        set current_registrations = (
+            select count(*)
+            from public.registrations r
+            where r.event_id = target_event_id
+              and coalesce(r.status, 'active') <> 'cancelled'
+              and coalesce(r.payment_status, 'free') <> 'failed'
+        )
+        where id = target_event_id;
+    end if;
+
+    if (TG_OP = 'UPDATE' and old.event_id is distinct from new.event_id and old.event_id is not null) then
+        update public.events
+        set current_registrations = (
+            select count(*)
+            from public.registrations r
+            where r.event_id = old.event_id
+              and coalesce(r.status, 'active') <> 'cancelled'
+              and coalesce(r.payment_status, 'free') <> 'failed'
+        )
         where id = old.event_id;
-
-    elsif (TG_OP = 'UPDATE') then
-        if old.event_id is distinct from new.event_id then
-            update public.events
-            set current_registrations = greatest(current_registrations - 1, 0)
-            where id = old.event_id;
-
-            update public.events
-            set current_registrations = current_registrations + 1
-            where id = new.event_id;
-        end if;
     end if;
 
     return null;
@@ -222,7 +240,7 @@ $$;
 drop trigger if exists maintain_event_registration_count on public.registrations;
 
 create trigger maintain_event_registration_count
-after insert or delete or update of event_id on public.registrations
+after insert or delete or update of event_id, status, payment_status on public.registrations
 for each row execute function public.maintain_event_registration_count();
 
 -- 6. REGISTRATION AUDIT TABLE
@@ -339,12 +357,40 @@ with check (
         from public.profiles
         where role = 'student'
     )
+    and (
+        (
+            payment_status = 'free'
+            and exists (
+                select 1
+                from public.events e
+                where e.id = event_id
+                  and e.type = 'free'
+                  and coalesce(e.price, 0.0) = 0.0
+            )
+        )
+        or
+        (
+            payment_status = 'pending'
+            and payment_id is not null
+            and length(trim(payment_id)) >= 8
+            and exists (
+                select 1
+                from public.events e
+                where e.id = event_id
+                  and e.type = 'paid'
+                  and e.price >= 1.0
+            )
+        )
+    )
 );
 
 create policy "Allow students to delete their registrations"
 on public.registrations
 for delete
-using (auth.uid() = student_id);
+using (
+    auth.uid() = student_id
+    and coalesce(payment_status, 'free') in ('free', 'pending', 'failed')
+);
 
 -- REGISTRATION AUDIT POLICIES
 
@@ -492,3 +538,241 @@ create trigger notify_event_participants_after_update
 after update on public.events
 for each row
 execute function public.notify_event_participants_of_update();
+
+-- 8. ORGANISER PAYOUT ACCOUNTS, PAYMENT ORDERS & PAYOUT LEDGER
+
+create table if not exists public.organiser_payout_accounts (
+    profile_id uuid primary key references public.profiles(id) on delete cascade,
+    payout_method text not null check (payout_method in ('upi', 'bank_transfer')),
+    account_holder_name text not null,
+    upi_id text,
+    bank_name text,
+    bank_account_number text,
+    account_number_last4 text,
+    ifsc_code text,
+    verification_status text not null default 'pending' check (verification_status in ('pending', 'verified')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+alter table public.organiser_payout_accounts enable row level security;
+
+create policy "Organisers can view their own payout account"
+on public.organiser_payout_accounts
+for select
+to authenticated
+using (
+    auth.uid() = profile_id
+    and exists (
+        select 1 from public.profiles p
+        where p.id = auth.uid() and p.role = 'organiser'
+    )
+);
+
+create policy "Organisers can insert their own payout account"
+on public.organiser_payout_accounts
+for insert
+to authenticated
+with check (
+    auth.uid() = profile_id
+    and exists (
+        select 1 from public.profiles p
+        where p.id = auth.uid() and p.role = 'organiser'
+    )
+);
+
+create policy "Organisers can update their own payout account"
+on public.organiser_payout_accounts
+for update
+to authenticated
+using (auth.uid() = profile_id)
+with check (auth.uid() = profile_id);
+
+create table if not exists public.payment_orders (
+    id uuid primary key default gen_random_uuid(),
+    event_id uuid not null references public.events(id) on delete cascade,
+    student_id uuid not null references public.profiles(id) on delete cascade,
+    organiser_id uuid references public.profiles(id) on delete set null,
+    razorpay_order_id text unique not null,
+    razorpay_payment_id text unique,
+    razorpay_signature text,
+    amount_paise integer not null check (amount_paise >= 100),
+    currency text not null default 'INR',
+    status text not null default 'created'
+        check (status in ('created', 'paid', 'failed', 'refund_pending', 'refunded')),
+    failure_reason text,
+    refund_id text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_payment_orders_event_id on public.payment_orders(event_id);
+create index if not exists idx_payment_orders_student_id on public.payment_orders(student_id);
+create index if not exists idx_payment_orders_organiser_id on public.payment_orders(organiser_id);
+
+alter table public.payment_orders enable row level security;
+
+create policy "Students and event organisers can view relevant payment orders"
+on public.payment_orders
+for select
+to authenticated
+using (
+    auth.uid() = student_id
+    or auth.uid() = organiser_id
+);
+
+alter table public.registrations
+    add column if not exists order_id uuid references public.payment_orders(id) on delete set null,
+    add column if not exists amount_paid numeric not null default 0.0,
+    add column if not exists payment_proof_url text,
+    add column if not exists ticket_code text default ('CEH-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))),
+    add column if not exists checked_in_at timestamptz;
+
+create unique index if not exists idx_registrations_ticket_code
+    on public.registrations(ticket_code);
+
+create unique index if not exists idx_registrations_unique_utr_per_event
+    on public.registrations (event_id, lower(trim(payment_id)))
+    where payment_id is not null and length(trim(payment_id)) > 0;
+
+create policy "Allow organisers to manage event registrations"
+on public.registrations
+for update
+to authenticated
+using (
+    auth.uid() in (
+        select organiser_id from public.events where id = event_id
+    )
+)
+with check (
+    auth.uid() in (
+        select organiser_id from public.events where id = event_id
+    )
+);
+
+create table if not exists public.payout_ledger (
+    id uuid primary key default gen_random_uuid(),
+    order_id uuid unique not null references public.payment_orders(id) on delete cascade,
+    event_id uuid not null references public.events(id) on delete cascade,
+    organiser_id uuid references public.profiles(id) on delete set null,
+    gross_amount_paise integer not null check (gross_amount_paise >= 0),
+    platform_fee_paise integer not null default 0 check (platform_fee_paise >= 0),
+    net_amount_paise integer not null check (net_amount_paise >= 0),
+    settlement_status text not null default 'pending'
+        check (settlement_status in ('pending', 'processing', 'settled', 'reversed')),
+    settled_at timestamptz,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists idx_payout_ledger_organiser_id on public.payout_ledger(organiser_id);
+create index if not exists idx_payout_ledger_event_id on public.payout_ledger(event_id);
+
+alter table public.payout_ledger enable row level security;
+
+create policy "Organisers can view their own payout ledger"
+on public.payout_ledger
+for select
+to authenticated
+using (auth.uid() = organiser_id);
+
+-- 9. DIRECT UPI PAYMENT VERIFICATION NOTIFICATIONS & PROOF STORAGE
+
+create or replace function public.notify_student_on_payment_verification()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    event_title text;
+begin
+    if coalesce(old.payment_status, '') = 'pending'
+       and new.payment_status in ('completed', 'failed')
+       and new.student_id is not null then
+
+        select title into event_title
+        from public.events
+        where id = new.event_id;
+
+        if new.payment_status = 'completed' then
+            insert into public.notifications (
+                event_id,
+                recipient_id,
+                notification_type,
+                title,
+                message
+            ) values (
+                new.event_id,
+                new.student_id,
+                'success',
+                'Payment Verified',
+                format(
+                    'Your UPI payment (UTR: %s) for "%s" has been verified by the organiser. Your QR Entry Pass is now unlocked!',
+                    coalesce(new.payment_id, 'N/A'),
+                    coalesce(event_title, 'the event')
+                )
+            );
+        else
+            insert into public.notifications (
+                event_id,
+                recipient_id,
+                notification_type,
+                title,
+                message
+            ) values (
+                new.event_id,
+                new.student_id,
+                'critical',
+                'Payment Verification Rejected',
+                format(
+                    'Your submitted UTR (%s) for "%s" could not be verified by the event POC. Withdraw the failed registration to retry with a valid UTR.',
+                    coalesce(new.payment_id, 'N/A'),
+                    coalesce(event_title, 'the event')
+                )
+            );
+        end if;
+    end if;
+
+    return new;
+end;
+$$;
+
+drop trigger if exists notify_student_after_payment_verification on public.registrations;
+
+create trigger notify_student_after_payment_verification
+    after update of payment_status on public.registrations
+    for each row
+    execute function public.notify_student_on_payment_verification();
+
+insert into storage.buckets (id, name, public)
+values ('payment-proofs', 'payment-proofs', false)
+on conflict (id) do nothing;
+
+drop policy if exists "Students can upload their own payment proofs" on storage.objects;
+create policy "Students can upload their own payment proofs"
+    on storage.objects
+    for insert
+    to authenticated
+    with check (
+        bucket_id = 'payment-proofs'
+        and (storage.foldername(name))[1] = auth.uid()::text
+    );
+
+drop policy if exists "Students and event organisers can view payment proofs" on storage.objects;
+create policy "Students and event organisers can view payment proofs"
+    on storage.objects
+    for select
+    to authenticated
+    using (
+        bucket_id = 'payment-proofs'
+        and (
+            (storage.foldername(name))[1] = auth.uid()::text
+            or exists (
+                select 1
+                from public.registrations r
+                join public.events e on e.id = r.event_id
+                where r.payment_proof_url = name
+                  and e.organiser_id = auth.uid()
+            )
+        )
+    );

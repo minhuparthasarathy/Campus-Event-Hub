@@ -4,6 +4,7 @@ import { Calendar, Clock, MapPin, User, AlertCircle, Users, Award, ShieldCheck, 
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import { formatEventPrice, isPaidEvent } from '../utils/eventRevenue';
 
 function EventDetailsforstudent() {
     const location = useLocation();
@@ -67,6 +68,7 @@ function EventDetailsforstudent() {
     }
 
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
+    const paid = isPaidEvent(event);
 
     return (
         <div className="dashboard-container" style={{ maxWidth: 960 }}>
@@ -96,8 +98,8 @@ function EventDetailsforstudent() {
                         <div className="event-badges" style={{ marginBottom: 10 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: '#4ade80' }}>
-                                Free
+                            <span className="event-badge" style={{ color: paid ? '#fbbf24' : '#4ade80' }}>
+                                {formatEventPrice(event)}
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">
