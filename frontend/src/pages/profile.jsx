@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { User, Mail, Phone, Calendar, GraduationCap, Briefcase, Link2, Pencil, LogOut, ArrowLeft, Shield, ExternalLink } from 'lucide-react';
+import { Phone, GraduationCap, Briefcase, Link2, Pencil, LogOut, ArrowLeft, ExternalLink } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 function Profile({ onLogout }) {

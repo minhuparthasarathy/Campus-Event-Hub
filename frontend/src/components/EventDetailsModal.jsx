@@ -1,12 +1,16 @@
-import { Pencil, X, Calendar, Clock, MapPin, User, AlertCircle, Users, ShieldCheck } from 'lucide-react';
+import { Pencil, X, Calendar, Clock, MapPin, User, AlertCircle, Users, ShieldCheck, Ticket, Award } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import { formatEventPrice, formatEventRevenue, isPaidEvent } from '../utils/eventRevenue';
 
 function EventDetailsModal({
     event,
+    registration,
     onClose,
     onRegister,
     onWithdraw,
+    onViewTicket,
+    onViewCertificate,
     onViewParticipants,
     onEdit,
     isRegistered,
@@ -14,6 +18,7 @@ function EventDetailsModal({
 }) {
     if (!event) return null;
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
+    const paid = isPaidEvent(event);
 
     return (
         <div className="event-modal-backdrop" onMouseDown={(click) => {
@@ -36,8 +41,8 @@ function EventDetailsModal({
                         <div className="event-badges" style={{ marginBottom: 8 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: '#4ade80' }}>
-                                Free
+                            <span className="event-badge" style={{ color: paid ? '#fbbf24' : '#4ade80' }}>
+                                {formatEventPrice(event)}
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">Certificate Provided</span>
@@ -96,9 +101,31 @@ function EventDetailsModal({
 
                 <div className="event-modal-actions">
                     {onRegister && (isRegistered ? (
-                        <button className="button button-secondary" type="button" onClick={() => onWithdraw(event.id)}>
-                            Withdraw registration
-                        </button>
+                        <>
+                            {onViewTicket && registration && (
+                                <button
+                                    className="button button-primary"
+                                    type="button"
+                                    onClick={() => onViewTicket(event, registration)}
+                                >
+                                    <Ticket size={16} />
+                                    <span>View Entry Pass</span>
+                                </button>
+                            )}
+                            {onViewCertificate && registration && isCertificateProvided(event) && (
+                                <button
+                                    className="button button-outline"
+                                    type="button"
+                                    onClick={() => onViewCertificate(event, registration)}
+                                >
+                                    <Award size={16} />
+                                    <span>Certificate</span>
+                                </button>
+                            )}
+                            <button className="button button-secondary" type="button" onClick={() => onWithdraw(event.id)}>
+                                {paid ? 'Withdraw & Refund' : 'Withdraw registration'}
+                            </button>
+                        </>
                     ) : (
                         <button
                             className="button button-primary"
@@ -106,14 +133,18 @@ function EventDetailsModal({
                             onClick={() => onRegister(event)}
                             disabled={registrationBlocked}
                         >
-                            {registrationBlocked ? 'Registration Closed' : 'Register Now'}
+                            {registrationBlocked
+                                ? 'Registration Closed'
+                                : paid
+                                    ? `Pay ${formatEventPrice(event)} & Register`
+                                    : 'Register Now'}
                         </button>
                     ))}
 
                     {onViewParticipants && (
                         <>
-                            <span className="event-revenue-indicator" style={{ marginRight: 'auto', fontSize: '0.9rem', color: '#4ade80', fontWeight: 600 }}>
-                                Free Event
+                            <span className="event-revenue-indicator" style={{ marginRight: 'auto', fontSize: '0.9rem', color: paid ? '#fbbf24' : '#4ade80', fontWeight: 600 }}>
+                                {paid ? `Revenue: ${formatEventRevenue(event)}` : 'Free Event'}
                             </span>
                             <button className="button button-primary" type="button" onClick={() => onViewParticipants(event)}>
                                 View participants

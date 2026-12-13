@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Calendar, Tag, Users, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
+import { Calendar, Tag, Users, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, IndianRupee, AlertCircle, Trash2, Ban } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import { cancelEventWithRefunds } from '../utils/eventPayments';
 
 function EditEvent() {
     const navigate = useNavigate();
@@ -29,6 +30,12 @@ function EditEvent() {
     const [venue, setVenue] = useState("");
     const [maxParticipants, setMaxParticipants] = useState("");
     const [deadline, setDeadline] = useState("");
+    const [type, setType] = useState("1");
+    const [price, setPrice] = useState("");
+    const [pricingLocked, setPricingLocked] = useState(false);
+    const [hasPayoutAccount, setHasPayoutAccount] = useState(true);
+    const [status, setStatus] = useState("published");
+    const [currentRegistrations, setCurrentRegistrations] = useState(0);
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
     
@@ -82,7 +89,22 @@ function EditEvent() {
                 setEmail(event.contact_email || "");
                 setNum(event.contact_phone || "");
                 setImage(event.banner_url || null);
+                setType(event.type === 'paid' ? '2' : '1');
+                setPrice(event.type === 'paid' && event.price ? String(event.price) : "");
+                setPricingLocked(event.type === 'paid' && (Number(event.current_registrations) || 0) > 0);
+                setStatus(event.status || 'published');
+                setCurrentRegistrations(Number(event.current_registrations) || 0);
                 setCertificate(isCertificateProvided(event) ? "1" : "2");
+
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    const { data: payoutAccount } = await supabase
+                        .from('organiser_payout_accounts')
+                        .select('profile_id')
+                        .eq('profile_id', user.id)
+                        .maybeSingle();
+                    setHasPayoutAccount(Boolean(payoutAccount));
+                }
 
             } catch (err) {
                 alert("Failed to load event: " + err.message);
@@ -165,6 +187,19 @@ function EditEvent() {
             return;
         }
 
+        const isPaid = type === "2";
+        const parsedPrice = isPaid ? Number.parseFloat(price) : 0.0;
+        if (isPaid) {
+            if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 50000) {
+                alert("Paid event ticket price must be between Rs. 1 and Rs. 50,000.");
+                return;
+            }
+            if (!pricingLocked && !hasPayoutAccount) {
+                alert("Please configure your Payout Account (UPI or Bank) in the Organiser Cockpit before setting a paid ticket price.");
+                return;
+            }
+        }
+
         const categoryMap = {
             "1": "Workshop",
             "2": "Hackathon",
@@ -222,8 +257,11 @@ function EditEvent() {
                     contact_email: email,
                     contact_phone: num,
                     banner_url: bannerUrl,
-                    type: "free",
-                    price: 0.0,
+                    ...(pricingLocked ? {} : {
+                        type: isPaid ? "paid" : "free",
+                        price: isPaid ? Number(parsedPrice.toFixed(2)) : 0.0
+                    }),
+                    status: status === 'cancelled' ? 'cancelled' : status,
                     certificate_provided: certificate === "1",
                     certificate_available: certificate === "1"
                 })
@@ -239,6 +277,65 @@ function EditEvent() {
         } catch (err) {
             console.error("Update error:", err);
             alert("Failed to update event: " + err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleCancelEvent = async () => {
+        const msg = type === "2" && currentRegistrations > 0
+            ? `Cancel "${title}"? All ${currentRegistrations} paid attendee(s) will be automatically refunded via Razorpay and notified.`
+            : `Cancel "${title}"? Registered attendees will be notified.`;
+
+        if (!window.confirm(msg)) return;
+
+        setSaving(true);
+        try {
+            const result = await cancelEventWithRefunds(supabase, { eventId });
+            if (result.ok) {
+                alert(`Event cancelled. Refunded ${result.refundedCount || 0} paid registration(s) and notified ${result.notifiedCount || 0} attendee(s).`);
+                navigate('/organiserDashboard');
+                return;
+            }
+
+            // If free event and payment server isn't reachable, fall back to direct Supabase cancellation
+            if (type !== "2") {
+                const { error } = await supabase
+                    .from('events')
+                    .update({ status: 'cancelled' })
+                    .eq('id', eventId);
+                if (error) throw error;
+                alert("Event cancelled successfully.");
+                navigate('/organiserDashboard');
+                return;
+            }
+
+            throw result.error || new Error('Failed to cancel paid event.');
+        } catch (err) {
+            alert("Failed to cancel event: " + err.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDeleteEvent = async () => {
+        if (currentRegistrations > 0) {
+            alert("Events with existing registrations cannot be deleted directly. Use 'Cancel Event' instead so attendees are refunded and notified.");
+            return;
+        }
+        if (!window.confirm(`Permanently delete "${title}"? This action cannot be undone.`)) return;
+
+        setSaving(true);
+        try {
+            const { error } = await supabase
+                .from('events')
+                .delete()
+                .eq('id', eventId);
+            if (error) throw error;
+            alert("Event deleted permanently.");
+            navigate('/organiserDashboard');
+        } catch (err) {
+            alert("Failed to delete event: " + err.message);
         } finally {
             setSaving(false);
         }
@@ -437,22 +534,16 @@ function EditEvent() {
 
                     <div className="form-grid-2">
                         <div className="form-group">
-                            <label>Event Access</label>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                height: 44,
-                                padding: '0 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(34, 197, 94, 0.1)',
-                                border: '1px solid rgba(34, 197, 94, 0.3)',
-                                color: '#4ade80',
-                                fontWeight: 700,
-                                fontSize: '0.9rem',
-                                letterSpacing: '0.04em'
-                            }}>
-                                100% FREE EVENT
-                            </div>
+                            <label><span>*</span>Event Pricing</label>
+                            <select
+                                required
+                                value={type}
+                                disabled={pricingLocked}
+                                onChange={(e) => setType(e.target.value)}
+                            >
+                                <option value="1">Free Event (Rs. 0)</option>
+                                <option value="2">Paid Ticket Event (Razorpay)</option>
+                            </select>
                         </div>
 
                         <div className="form-group">
@@ -464,6 +555,46 @@ function EditEvent() {
                             </select>
                         </div>
                     </div>
+
+                    {type === "2" && (
+                        <>
+                            <div className="form-group">
+                                <label><span>*</span>Ticket Price (INR)</label>
+                                <div style={{ position: 'relative' }}>
+                                    <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="50000"
+                                        step="1"
+                                        placeholder="e.g. 199"
+                                        required
+                                        disabled={pricingLocked}
+                                        style={{ paddingLeft: 38 }}
+                                        value={price}
+                                        onChange={(e) => setPrice(e.target.value)}
+                                    />
+                                </div>
+                                {pricingLocked && (
+                                    <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                                        Ticket pricing is locked because students have already purchased registrations for this event.
+                                    </small>
+                                )}
+                            </div>
+
+                            {!pricingLocked && !hasPayoutAccount && (
+                                <div className="form-feedback form-feedback--error" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                        <AlertCircle size={18} />
+                                        <span>Add your UPI ID or Bank Account in Organiser Cockpit before saving as a paid event.</span>
+                                    </div>
+                                    <Link to="/organiserDashboard" className="button button-outline" style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
+                                        Set Payout Account
+                                    </Link>
+                                </div>
+                            )}
+                        </>
+                    )}
 
                     {/* Contact & Media */}
                     <div className="form-section-title">
@@ -505,14 +636,52 @@ function EditEvent() {
                         )}
                     </div>
 
-                    <div className="form-actions-row">
+                    <div className="form-group">
+                        <label><span>*</span>Event Status</label>
+                        <select
+                            value={status}
+                            disabled={status === 'cancelled'}
+                            onChange={(e) => setStatus(e.target.value)}
+                        >
+                            <option value="published">Published (Visible to Students)</option>
+                            <option value="draft">Draft (Hidden from Students)</option>
+                            {status === 'cancelled' && <option value="cancelled">Cancelled</option>}
+                        </select>
+                    </div>
+
+                    <div className="form-actions-row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                        <div style={{ display: 'flex', gap: 10, marginRight: 'auto', flexWrap: 'wrap' }}>
+                            {status !== 'cancelled' && (
+                                <button
+                                    type="button"
+                                    className="button button-outline"
+                                    disabled={saving}
+                                    onClick={handleCancelEvent}
+                                    style={{ borderColor: 'rgba(251, 191, 36, 0.5)', color: '#fbbf24' }}
+                                >
+                                    <Ban size={16} />
+                                    <span>Cancel Event</span>
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="button button-outline"
+                                disabled={saving}
+                                onClick={handleDeleteEvent}
+                                style={{ borderColor: 'rgba(239, 68, 68, 0.5)', color: '#f87171' }}
+                            >
+                                <Trash2 size={16} />
+                                <span>Delete</span>
+                            </button>
+                        </div>
+
                         <Link to="/organiserDashboard" className="button button-secondary">
-                            Cancel
+                            Back
                         </Link>
                         <button
                             type="submit"
                             className="button button-primary"
-                            disabled={saving}
+                            disabled={saving || status === 'cancelled'}
                             style={{ padding: '14px 36px' }}
                         >
                             <span>{saving ? "Saving Changes..." : "Save Event Changes"}</span>

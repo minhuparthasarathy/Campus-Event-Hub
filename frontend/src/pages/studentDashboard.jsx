@@ -4,6 +4,8 @@ import { Search, Calendar, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
+import TicketPassModal from '../components/TicketPassModal';
+import CertificateModal from '../components/CertificateModal';
 import { isCertificateProvided } from '../utils/eventCertificates';
 import {
     getRegistrationBlockReason,
@@ -13,6 +15,8 @@ import {
     registerStudentForFreeEvent,
     withdrawStudentRegistration
 } from '../utils/studentRegistrations';
+import { registerStudentForPaidEvent, withdrawPaidRegistration } from '../utils/eventPayments';
+import { formatRupees, isPaidEvent } from '../utils/eventRevenue';
 
 function StudentDashboard({ addNotification }) {
     const navigate = useNavigate();
@@ -28,6 +32,7 @@ function StudentDashboard({ addNotification }) {
     const [registeredEventIds, setRegisteredEventIds] = useState([]);
     const [registrations, setRegistrations] = useState([]);
     const [search, setSearch] = useState("");
+    const [pricingFilter, setPricingFilter] = useState('all');
     const [formatFilter, setFormatFilter] = useState('all');
     const [certificateFilter, setCertificateFilter] = useState('all');
     const [registrationFilter, setRegistrationFilter] = useState('all');
@@ -35,6 +40,8 @@ function StudentDashboard({ addNotification }) {
     const [eventLoadError, setEventLoadError] = useState("");
     const [registrationLoadError, setRegistrationLoadError] = useState("");
     const [activeEvent, setActiveEvent] = useState(null);
+    const [ticketModalData, setTicketModalData] = useState(null);
+    const [certificateModalData, setCertificateModalData] = useState(null);
     const dashboardInitialized = useRef(false);
     const now = new Date();
 
@@ -162,6 +169,44 @@ function StudentDashboard({ addNotification }) {
             return;
         }
 
+        if (isPaidEvent(event)) {
+            const paidResult = await registerStudentForPaidEvent(supabase, {
+                event,
+                userId,
+                registeredEventIds,
+                now,
+                prefill: { name, email }
+            });
+
+            if (!paidResult.ok) {
+                if (paidResult.reason === 'CANCELLED') {
+                    return;
+                }
+                if (paidResult.reason === 'DEADLINE') {
+                    alert('Registration deadline has passed.');
+                } else if (paidResult.reason === 'CAPACITY') {
+                    alert('Event is full.');
+                } else if (paidResult.reason === 'DUPLICATE') {
+                    alert('You are already registered for this event.');
+                } else {
+                    alert(paidResult.error?.message || 'Payment could not be completed.');
+                }
+                return;
+            }
+
+            alert(`Payment verified & registered for ${event.title}! Payment ID: ${paidResult.paymentId}`);
+            if (addNotification) {
+                addNotification({
+                    type: 'success',
+                    title: 'Payment & registration confirmed',
+                    message: `Your payment of ${formatRupees(paidResult.amountPaid || event.price)} for ${event.title} was verified.`
+                });
+            }
+            await refreshStudentData(userId);
+            setActiveEvent(null);
+            return;
+        }
+
         const result = await registerStudentForFreeEvent(supabase, {
             event,
             userId,
@@ -195,15 +240,38 @@ function StudentDashboard({ addNotification }) {
     };
 
     const handleWithdraw = async (eventId) => {
-        if (window.confirm("Are you sure you want to withdraw registration from this event?")) {
-            const result = await withdrawStudentRegistration(supabase, { eventId, userId });
-            if (!result.ok) {
-                alert("Failed to withdraw: " + result.error.message);
-            } else {
-                alert("Withdrawn successfully!");
-                await refreshStudentData(userId);
-                setActiveEvent(null);
+        const activeReg = registrations.find((reg) => String(reg.event_id) === String(eventId));
+        const isPaidReg = activeReg
+            && activeReg.payment_status === 'completed'
+            && (Number(activeReg.amount_paid) > 0 || Boolean(activeReg.payment_id));
+
+        const confirmMessage = isPaidReg
+            ? "Are you sure you want to withdraw from this paid event? A full refund will be initiated to your payment method."
+            : "Are you sure you want to withdraw registration from this event?";
+
+        if (!window.confirm(confirmMessage)) {
+            return;
+        }
+
+        if (isPaidReg) {
+            const refundResult = await withdrawPaidRegistration(supabase, { eventId });
+            if (!refundResult.ok) {
+                alert("Failed to process refund withdrawal: " + (refundResult.error?.message || 'Unknown error'));
+                return;
             }
+            alert(`Withdrawn successfully! Refund of ${formatRupees(refundResult.amountRefunded)} initiated (ID: ${refundResult.refundId || 'pending'}).`);
+            await refreshStudentData(userId);
+            setActiveEvent(null);
+            return;
+        }
+
+        const result = await withdrawStudentRegistration(supabase, { eventId, userId });
+        if (!result.ok) {
+            alert("Failed to withdraw: " + result.error.message);
+        } else {
+            alert("Withdrawn successfully!");
+            await refreshStudentData(userId);
+            setActiveEvent(null);
         }
     };
 
@@ -230,6 +298,10 @@ function StudentDashboard({ addNotification }) {
         const searchTerm = search.trim().toLowerCase();
         const matchesSearch = (event.title || '').toLowerCase().includes(searchTerm)
             || (event.category || '').toLowerCase().includes(searchTerm);
+        const paid = isPaidEvent(event);
+        const matchesPricing = pricingFilter === 'all'
+            || (pricingFilter === 'paid' && paid)
+            || (pricingFilter === 'free' && !paid);
         const mode = String(event.mode || '').toLowerCase();
         const matchesFormat = formatFilter === 'all'
             || mode === formatFilter
@@ -241,6 +313,7 @@ function StudentDashboard({ addNotification }) {
             || (certificateFilter === 'none' && !hasCertificate);
 
         return matchesSearch
+            && matchesPricing
             && matchesFormat
             && matchesCertificate;
     };
@@ -259,6 +332,7 @@ function StudentDashboard({ addNotification }) {
     ));
 
     const hasActiveFilters = search.trim() !== ""
+        || pricingFilter !== 'all'
         || formatFilter !== 'all'
         || certificateFilter !== 'all'
         || registrationFilter !== 'all';
@@ -273,6 +347,7 @@ function StudentDashboard({ addNotification }) {
 
     const clearFilters = () => {
         setSearch("");
+        setPricingFilter("all");
         setFormatFilter("all");
         setCertificateFilter("all");
         setRegistrationFilter("all");
@@ -330,6 +405,19 @@ function StudentDashboard({ addNotification }) {
                                     <option value="all">All</option>
                                     <option value="provided">Certificate Available</option>
                                     <option value="none">No Certificate</option>
+                                </select>
+                            </label>
+
+                            <label>
+                                <span style={{ color: 'var(--text-muted)' }}>Pricing:</span>
+                                <select
+                                    aria-label="Event pricing"
+                                    value={pricingFilter}
+                                    onChange={(e) => setPricingFilter(e.target.value)}
+                                >
+                                    <option value="all">All</option>
+                                    <option value="free">Free</option>
+                                    <option value="paid">Paid</option>
                                 </select>
                             </label>
 
@@ -497,11 +585,35 @@ function StudentDashboard({ addNotification }) {
             {/* Event Details Modal */}
             <EventDetailsModal
                 event={activeEvent}
+                registration={activeEvent ? registrations.find((reg) => String(reg.event_id) === String(activeEvent.id)) : null}
                 onClose={() => setActiveEvent(null)}
                 onRegister={handleRegister}
                 onWithdraw={handleWithdraw}
+                onViewTicket={(evt, reg) => {
+                    setActiveEvent(null);
+                    setTicketModalData({ event: evt, registration: reg });
+                }}
+                onViewCertificate={(evt, reg) => {
+                    setActiveEvent(null);
+                    setCertificateModalData({ event: evt, registration: reg });
+                }}
                 isRegistered={activeEvent ? normalizedRegisteredEventIds.has(String(activeEvent.id)) : false}
                 registrationBlocked={activeEvent ? Boolean(getRegistrationBlockReason(activeEvent, now)) : false}
+            />
+
+            <TicketPassModal
+                event={ticketModalData?.event}
+                registration={ticketModalData?.registration}
+                studentName={name}
+                studentEmail={email}
+                onClose={() => setTicketModalData(null)}
+            />
+
+            <CertificateModal
+                event={certificateModalData?.event}
+                registration={certificateModalData?.registration}
+                studentName={name}
+                onClose={() => setCertificateModalData(null)}
             />
         </div>
     );

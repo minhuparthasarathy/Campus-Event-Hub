@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { PlusCircle, Users, Calendar, X, Search, Download } from 'lucide-react';
+import { PlusCircle, Users, Calendar, X, Search, Download, CheckCircle2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
+import PayoutAccountCard from '../components/PayoutAccountCard';
+import { calculateEventRevenue, formatRupees } from '../utils/eventRevenue';
 
 function OrganiserDashboard({ addNotification }) {
     const navigate = useNavigate();
@@ -15,7 +17,7 @@ function OrganiserDashboard({ addNotification }) {
     const [userId, setUserId] = useState(stateData.userId || "");
     const [events, setEvents] = useState([]);
     const [allEvents, setAllEvents] = useState([]);
-    const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0 });
+    const [stats, setStats] = useState({ totalEvents: 0, totalParticipants: 0, totalRevenue: 0 });
     const [loading, setLoading] = useState(true);
     const [activeEvent, setActiveEvent] = useState(null);
     const notificationsInitialized = useRef(false);
@@ -24,6 +26,7 @@ function OrganiserDashboard({ addNotification }) {
     // Participant view state
     const [activeEventParticipants, setActiveEventParticipants] = useState(null);
     const [activeEventTitle, setActiveEventTitle] = useState("");
+    const [activeRosterEventId, setActiveRosterEventId] = useState(null);
     const [participantSearch, setParticipantSearch] = useState("");
 
     const now = new Date();
@@ -51,9 +54,14 @@ function OrganiserDashboard({ addNotification }) {
                     return sum + (parseInt(event.current_registrations, 10) || 0);
                 }, 0);
 
+                const totalRevenue = organiserEvents.reduce((sum, event) => {
+                    return sum + (calculateEventRevenue(event) || 0);
+                }, 0);
+
                 setStats({
                     totalEvents: organiserEvents.length,
-                    totalParticipants
+                    totalParticipants,
+                    totalRevenue
                 });
             }
         } catch (err) {
@@ -170,7 +178,13 @@ function OrganiserDashboard({ addNotification }) {
             const { data, error } = await supabase
                 .from('registrations')
                 .select(`
+                    id,
                     status,
+                    payment_status,
+                    payment_id,
+                    amount_paid,
+                    ticket_code,
+                    checked_in_at,
                     registered_at,
                     profiles (
                         name,
@@ -189,6 +203,7 @@ function OrganiserDashboard({ addNotification }) {
 
             if (data) {
                 const formatted = data.map(r => ({
+                    id: r.id,
                     name: r.profiles?.name || "N/A",
                     email: r.profiles?.email || "N/A",
                     phone: r.profiles?.phone || "N/A",
@@ -196,10 +211,16 @@ function OrganiserDashboard({ addNotification }) {
                     year: r.profiles?.student_profiles?.year || "N/A",
                     register_number: r.profiles?.student_profiles?.register_number || "N/A",
                     status: r.status || "active",
+                    payment_status: r.payment_status || "free",
+                    payment_id: r.payment_id || "N/A",
+                    amount_paid: Number(r.amount_paid) || 0,
+                    ticket_code: r.ticket_code || `CEH-${String(r.id || '').replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+                    checked_in_at: r.checked_in_at || null,
                     registered_at: r.registered_at || null
                 }));
                 setActiveEventParticipants(formatted);
                 setActiveEventTitle(event.title);
+                setActiveRosterEventId(event.id);
             }
         } catch (err) {
             alert("Error loading participants: " + err.message);
@@ -240,6 +261,11 @@ function OrganiserDashboard({ addNotification }) {
             "Register Number",
             "Phone",
             "Registration Status",
+            "Payment Status",
+            "Amount Paid (INR)",
+            "Payment ID",
+            "Ticket Code",
+            "Checked In",
             "Registration Date"
         ];
 
@@ -251,6 +277,11 @@ function OrganiserDashboard({ addNotification }) {
             escapeCsvValue(p.register_number || ""),
             escapeCsvValue(p.phone || ""),
             escapeCsvValue((p.status || "active").toUpperCase()),
+            escapeCsvValue((p.payment_status || "free").toUpperCase()),
+            escapeCsvValue(p.amount_paid || 0),
+            escapeCsvValue(p.payment_id || "N/A"),
+            escapeCsvValue(p.ticket_code || "N/A"),
+            escapeCsvValue(p.checked_in_at ? formatRegistrationDate(p.checked_in_at) : "NO"),
             escapeCsvValue(formatRegistrationDate(p.registered_at))
         ]);
 
@@ -285,12 +316,32 @@ function OrganiserDashboard({ addNotification }) {
         navigate(`/editEvent?id=${event.id}`);
     };
 
+    const handleToggleCheckIn = async (participant) => {
+        if (!participant?.id || String(participant.status || 'active').toLowerCase() === 'cancelled') return;
+        const nextCheckedInAt = participant.checked_in_at ? null : new Date().toISOString();
+        const { error } = await supabase
+            .from('registrations')
+            .update({ checked_in_at: nextCheckedInAt })
+            .eq('id', participant.id)
+            .eq('event_id', activeRosterEventId);
+
+        if (error) {
+            alert('Unable to update check-in status: ' + error.message);
+            return;
+        }
+
+        setActiveEventParticipants((current) => (current || []).map((row) => (
+            row.id === participant.id ? { ...row, checked_in_at: nextCheckedInAt } : row
+        )));
+    };
+
     const filteredParticipants = (activeEventParticipants || []).filter(p => {
         const query = participantSearch.toLowerCase();
         return p.name.toLowerCase().includes(query)
             || p.email.toLowerCase().includes(query)
             || p.department.toLowerCase().includes(query)
-            || p.register_number.toLowerCase().includes(query);
+            || p.register_number.toLowerCase().includes(query)
+            || (p.ticket_code || '').toLowerCase().includes(query);
     });
 
     return (
@@ -327,10 +378,12 @@ function OrganiserDashboard({ addNotification }) {
                 </article>
 
                 <article className="organiser-stat organiser-stat--revenue">
-                    <span>Event Access</span>
-                    <strong style={{ color: '#4ade80' }}>100% Free</strong>
+                    <span>Total Revenue</span>
+                    <strong style={{ color: '#fbbf24' }}>{formatRupees(stats.totalRevenue)}</strong>
                 </article>
             </section>
+
+            {activeTab === 'dashboard' && userId && <PayoutAccountCard userId={userId} />}
 
             {/* Tabs View */}
             {activeTab === 'events' ? (
@@ -436,7 +489,7 @@ function OrganiserDashboard({ addNotification }) {
                                     <Search size={16} />
                                     <input
                                         type="text"
-                                        placeholder="Search attendees..."
+                                        placeholder="Search name, reg no, ticket..."
                                         value={participantSearch}
                                         onChange={(e) => setParticipantSearch(e.target.value)}
                                         style={{ height: 38, paddingLeft: 38, fontSize: '0.85rem' }}
@@ -478,12 +531,14 @@ function OrganiserDashboard({ addNotification }) {
                                             <th>Department & Year</th>
                                             <th>Reg. No.</th>
                                             <th>Phone</th>
+                                            <th>Payment</th>
+                                            <th>Ticket & Check-In</th>
                                             <th>Status</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filteredParticipants.map((p, idx) => (
-                                            <tr key={idx}>
+                                            <tr key={p.id || idx}>
                                                 <td>
                                                     <strong>{p.name}</strong>
                                                     <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-muted)' }}>{p.email}</span>
@@ -491,6 +546,39 @@ function OrganiserDashboard({ addNotification }) {
                                                 <td>{p.department} ({p.year})</td>
                                                 <td>{p.register_number}</td>
                                                 <td>{p.phone}</td>
+                                                <td>
+                                                    <span style={{ fontWeight: 600, color: p.payment_status === 'completed' && p.amount_paid > 0 ? '#fbbf24' : '#4ade80' }}>
+                                                        {p.payment_status === 'completed' && p.amount_paid > 0
+                                                            ? formatRupees(p.amount_paid)
+                                                            : 'Free'}
+                                                    </span>
+                                                    {p.payment_id && p.payment_id !== 'N/A' && (
+                                                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                                                            {p.payment_id}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    <span style={{ display: 'block', fontFamily: 'monospace', fontSize: '0.78rem', marginBottom: 4 }}>
+                                                        {p.ticket_code}
+                                                    </span>
+                                                    {String(p.status || 'active').toLowerCase() !== 'cancelled' && (
+                                                        <button
+                                                            type="button"
+                                                            className="button button-outline"
+                                                            onClick={() => handleToggleCheckIn(p)}
+                                                            style={{
+                                                                padding: '4px 10px',
+                                                                fontSize: '0.74rem',
+                                                                borderColor: p.checked_in_at ? 'rgba(34, 197, 94, 0.5)' : 'var(--border)',
+                                                                color: p.checked_in_at ? '#4ade80' : 'var(--text-primary)'
+                                                            }}
+                                                        >
+                                                            <CheckCircle2 size={12} />
+                                                            <span>{p.checked_in_at ? 'Checked In' : 'Check In'}</span>
+                                                        </button>
+                                                    )}
+                                                </td>
                                                 <td>
                                                     <span style={{
                                                         fontSize: '0.74rem',

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles } from 'lucide-react';
+import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, AlertCircle, IndianRupee } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
 
@@ -23,6 +23,10 @@ function CreateEvent() {
     const [venue, setVenue] = useState("");
     const [maxParticipants, setMaxParticipants] = useState("");
     const [deadline, setDeadline] = useState("");
+    const [type, setType] = useState("1");
+    const [price, setPrice] = useState("");
+    const [hasPayoutAccount, setHasPayoutAccount] = useState(true);
+    const [status, setStatus] = useState("published");
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -45,7 +49,15 @@ function CreateEvent() {
                 if (error || !profile || profile.role !== 'organiser') {
                     alert("Access denied: Only accounts registered with the 'organiser' role are allowed to create events.");
                     navigate('/login');
+                    return;
                 }
+
+                const { data: payoutAccount } = await supabase
+                    .from('organiser_payout_accounts')
+                    .select('profile_id')
+                    .eq('profile_id', user.id)
+                    .maybeSingle();
+                setHasPayoutAccount(Boolean(payoutAccount));
             } else {
                 alert("Please log in to create events");
                 navigate('/login');
@@ -122,6 +134,19 @@ function CreateEvent() {
             return;
         }
 
+        const isPaid = type === "2";
+        const parsedPrice = isPaid ? Number.parseFloat(price) : 0.0;
+        if (isPaid) {
+            if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 50000) {
+                alert("Paid event ticket price must be between Rs. 1 and Rs. 50,000.");
+                return;
+            }
+            if (!hasPayoutAccount) {
+                alert("Please configure your Payout Account (UPI or Bank) in the Organiser Cockpit before publishing a paid event.");
+                return;
+            }
+        }
+
         const categoryMap = {
             "1": "Workshop",
             "2": "Hackathon",
@@ -180,11 +205,11 @@ function CreateEvent() {
                         contact_email: email,
                         contact_phone: num,
                         banner_url: bannerUrl,
-                        type: "free",
-                        price: 0.0,
+                        type: isPaid ? "paid" : "free",
+                        price: isPaid ? Number(parsedPrice.toFixed(2)) : 0.0,
                         certificate_provided: certificate === "1",
                         certificate_available: certificate === "1",
-                        status: "published"
+                        status
                     }
                 ]);
 
@@ -394,22 +419,11 @@ function CreateEvent() {
 
                     <div className="form-grid-2">
                         <div className="form-group">
-                            <label>Event Access</label>
-                            <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                height: 44,
-                                padding: '0 16px',
-                                borderRadius: '8px',
-                                background: 'rgba(34, 197, 94, 0.1)',
-                                border: '1px solid rgba(34, 197, 94, 0.3)',
-                                color: '#4ade80',
-                                fontWeight: 700,
-                                fontSize: '0.9rem',
-                                letterSpacing: '0.04em'
-                            }}>
-                                100% FREE EVENT
-                            </div>
+                            <label><span>*</span>Event Pricing</label>
+                            <select required value={type} onChange={(e) => setType(e.target.value)}>
+                                <option value="1">Free Event (Rs. 0)</option>
+                                <option value="2">Paid Ticket Event (Razorpay)</option>
+                            </select>
                         </div>
 
                         <div className="form-group">
@@ -421,6 +435,40 @@ function CreateEvent() {
                             </select>
                         </div>
                     </div>
+
+                    {type === "2" && (
+                        <>
+                            <div className="form-group">
+                                <label><span>*</span>Ticket Price (INR)</label>
+                                <div style={{ position: 'relative' }}>
+                                    <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="50000"
+                                        step="1"
+                                        placeholder="e.g. 199"
+                                        required
+                                        style={{ paddingLeft: 38 }}
+                                        value={price}
+                                        onChange={(e) => setPrice(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            {!hasPayoutAccount && (
+                                <div className="form-feedback form-feedback--error" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                        <AlertCircle size={18} />
+                                        <span>Add your UPI ID or Bank Account in Organiser Cockpit before creating a paid event.</span>
+                                    </div>
+                                    <Link to="/organiserDashboard" className="button button-outline" style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
+                                        Set Payout Account
+                                    </Link>
+                                </div>
+                            )}
+                        </>
+                    )}
 
                     {/* Section 5: Contact Info & Media */}
                     <div className="form-section-title">
@@ -462,6 +510,14 @@ function CreateEvent() {
                         )}
                     </div>
 
+                    <div className="form-group">
+                        <label><span>*</span>Publish Status</label>
+                        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                            <option value="published">Publish Immediately (Visible to Students)</option>
+                            <option value="draft">Save as Draft (Hidden from Students)</option>
+                        </select>
+                    </div>
+
                     <div className="form-actions-row">
                         <Link to="/organiserDashboard" className="button button-secondary">
                             Cancel
@@ -472,7 +528,7 @@ function CreateEvent() {
                             disabled={loading}
                             style={{ padding: '14px 36px' }}
                         >
-                            <span>{loading ? "Publishing Event..." : "Publish Event"}</span>
+                            <span>{loading ? "Saving Event..." : status === 'draft' ? "Save Draft" : "Publish Event"}</span>
                             {!loading && <ArrowRight size={18} />}
                         </button>
                     </div>

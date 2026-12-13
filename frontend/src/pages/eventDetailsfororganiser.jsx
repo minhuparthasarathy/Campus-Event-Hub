@@ -4,6 +4,7 @@ import { Pencil, Calendar, Clock, MapPin, AlertCircle, Award, ShieldCheck, Arrow
 import { supabase } from '../supabaseClient';
 import { getEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import { formatEventPrice, formatEventRevenue, isPaidEvent } from '../utils/eventRevenue';
 
 function EventDetailsfororganiser() {
     const navigate = useNavigate();
@@ -58,6 +59,7 @@ function EventDetailsfororganiser() {
     if (!event) return null;
 
     const seatsRemaining = Math.max(0, (Number(event.max_participants) || 0) - (Number(event.current_registrations) || 0));
+    const paid = isPaidEvent(event);
 
     return (
         <div className="dashboard-container" style={{ maxWidth: 960 }}>
@@ -97,8 +99,8 @@ function EventDetailsfororganiser() {
                         <div className="event-badges" style={{ marginBottom: 10 }}>
                             <span className="event-badge">{event.category || 'General'}</span>
                             <span className="event-badge">{event.mode || 'Format TBA'}</span>
-                            <span className="event-badge" style={{ color: '#4ade80' }}>
-                                Free
+                            <span className="event-badge" style={{ color: paid ? '#fbbf24' : '#4ade80' }}>
+                                {formatEventPrice(event)}
                             </span>
                             {isCertificateProvided(event) && (
                                 <span className="event-badge certificate-provided-badge">
@@ -125,10 +127,10 @@ function EventDetailsfororganiser() {
                     }}>
                         <div>
                             <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                                Event Access
+                                {paid ? 'Total Event Revenue' : 'Event Access'}
                             </span>
-                            <strong style={{ fontSize: '1.4rem', color: '#4ade80' }}>
-                                100% Free
+                            <strong style={{ fontSize: '1.4rem', color: paid ? '#fbbf24' : '#4ade80' }}>
+                                {paid ? formatEventRevenue(event) : '100% Free'}
                             </strong>
                         </div>
 

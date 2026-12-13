@@ -69,10 +69,15 @@ create table if not exists public.events (
     banner_url text,
 
     type text not null default 'free'
-        check (type = 'free'),
+        check (type in ('free', 'paid')),
 
-    price numeric default 0.0
-        check (price = 0.0),
+    price numeric default 0.0,
+
+    constraint events_type_price_check check (
+        (type = 'free' and coalesce(price, 0.0) = 0.0)
+        or
+        (type = 'paid' and price is not null and price >= 1.0)
+    ),
 
     certificate_available boolean default false,
     certificate_provided boolean not null default false,
@@ -339,12 +344,23 @@ with check (
         from public.profiles
         where role = 'student'
     )
+    and payment_status = 'free'
+    and exists (
+        select 1
+        from public.events e
+        where e.id = event_id
+          and e.type = 'free'
+          and coalesce(e.price, 0.0) = 0.0
+    )
 );
 
 create policy "Allow students to delete their registrations"
 on public.registrations
 for delete
-using (auth.uid() = student_id);
+using (
+    auth.uid() = student_id
+    and coalesce(payment_status, 'free') = 'free'
+);
 
 -- REGISTRATION AUDIT POLICIES
 
@@ -492,3 +508,134 @@ create trigger notify_event_participants_after_update
 after update on public.events
 for each row
 execute function public.notify_event_participants_of_update();
+
+-- 8. ORGANISER PAYOUT ACCOUNTS, PAYMENT ORDERS & PAYOUT LEDGER
+
+create table if not exists public.organiser_payout_accounts (
+    profile_id uuid primary key references public.profiles(id) on delete cascade,
+    payout_method text not null check (payout_method in ('upi', 'bank_transfer')),
+    account_holder_name text not null,
+    upi_id text,
+    bank_name text,
+    bank_account_number text,
+    account_number_last4 text,
+    ifsc_code text,
+    verification_status text not null default 'pending' check (verification_status in ('pending', 'verified')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+alter table public.organiser_payout_accounts enable row level security;
+
+create policy "Organisers can view their own payout account"
+on public.organiser_payout_accounts
+for select
+to authenticated
+using (
+    auth.uid() = profile_id
+    and exists (
+        select 1 from public.profiles p
+        where p.id = auth.uid() and p.role = 'organiser'
+    )
+);
+
+create policy "Organisers can insert their own payout account"
+on public.organiser_payout_accounts
+for insert
+to authenticated
+with check (
+    auth.uid() = profile_id
+    and exists (
+        select 1 from public.profiles p
+        where p.id = auth.uid() and p.role = 'organiser'
+    )
+);
+
+create policy "Organisers can update their own payout account"
+on public.organiser_payout_accounts
+for update
+to authenticated
+using (auth.uid() = profile_id)
+with check (auth.uid() = profile_id);
+
+create table if not exists public.payment_orders (
+    id uuid primary key default gen_random_uuid(),
+    event_id uuid not null references public.events(id) on delete cascade,
+    student_id uuid not null references public.profiles(id) on delete cascade,
+    organiser_id uuid references public.profiles(id) on delete set null,
+    razorpay_order_id text unique not null,
+    razorpay_payment_id text unique,
+    razorpay_signature text,
+    amount_paise integer not null check (amount_paise >= 100),
+    currency text not null default 'INR',
+    status text not null default 'created'
+        check (status in ('created', 'paid', 'failed', 'refund_pending', 'refunded')),
+    failure_reason text,
+    refund_id text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_payment_orders_event_id on public.payment_orders(event_id);
+create index if not exists idx_payment_orders_student_id on public.payment_orders(student_id);
+create index if not exists idx_payment_orders_organiser_id on public.payment_orders(organiser_id);
+
+alter table public.payment_orders enable row level security;
+
+create policy "Students and event organisers can view relevant payment orders"
+on public.payment_orders
+for select
+to authenticated
+using (
+    auth.uid() = student_id
+    or auth.uid() = organiser_id
+);
+
+alter table public.registrations
+    add column if not exists order_id uuid references public.payment_orders(id) on delete set null,
+    add column if not exists amount_paid numeric not null default 0.0,
+    add column if not exists ticket_code text default ('CEH-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))),
+    add column if not exists checked_in_at timestamptz;
+
+create unique index if not exists idx_registrations_ticket_code
+    on public.registrations(ticket_code);
+
+create policy "Allow organisers to check in event attendees"
+on public.registrations
+for update
+to authenticated
+using (
+    auth.uid() in (
+        select organiser_id from public.events where id = event_id
+    )
+)
+with check (
+    auth.uid() in (
+        select organiser_id from public.events where id = event_id
+    )
+);
+
+create table if not exists public.payout_ledger (
+    id uuid primary key default gen_random_uuid(),
+    order_id uuid unique not null references public.payment_orders(id) on delete cascade,
+    event_id uuid not null references public.events(id) on delete cascade,
+    organiser_id uuid references public.profiles(id) on delete set null,
+    gross_amount_paise integer not null check (gross_amount_paise >= 0),
+    platform_fee_paise integer not null default 0 check (platform_fee_paise >= 0),
+    net_amount_paise integer not null check (net_amount_paise >= 0),
+    settlement_status text not null default 'pending'
+        check (settlement_status in ('pending', 'processing', 'settled', 'reversed')),
+    settled_at timestamptz,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists idx_payout_ledger_organiser_id on public.payout_ledger(organiser_id);
+create index if not exists idx_payout_ledger_event_id on public.payout_ledger(event_id);
+
+alter table public.payout_ledger enable row level security;
+
+create policy "Organisers can view their own payout ledger"
+on public.payout_ledger
+for select
+to authenticated
+using (auth.uid() = organiser_id);

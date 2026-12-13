@@ -1,5 +1,5 @@
 import { useNavigate, Link } from 'react-router-dom';
-import { Compass, Sparkles, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Compass, ArrowRight, ArrowLeft } from 'lucide-react';
 
 function NotFound() {
     const navigate = useNavigate();

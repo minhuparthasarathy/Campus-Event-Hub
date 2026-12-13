@@ -1,5 +1,3 @@
-import React from 'react';
-
 /**
  * BackgroundEffects provides the cosmic dark-purple SaaS atmosphere
  * with delicate grid lines, glowing ambient radial orbs, and faint geometric arcs.

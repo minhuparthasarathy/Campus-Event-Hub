@@ -2,6 +2,7 @@ import React from 'react';
 import { Calendar, MapPin, Award, Tag, ArrowRight } from 'lucide-react';
 import { getEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
+import { formatEventPrice, formatEventRevenue, isPaidEvent } from '../utils/eventRevenue';
 
 function formatEventDate(date) {
     if (!date) return 'Date to be announced';
@@ -14,6 +15,8 @@ function formatEventDate(date) {
 
 function EventCard({ event, onView, organizerView = false, isRegistered = false, isOwnEvent = false }) {
     if (!event) return null;
+    const paid = isPaidEvent(event);
+    const eventStatus = String(event.status || 'published').toLowerCase();
 
     return (
         <article className="event-card">
@@ -23,10 +26,16 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
                     alt={`${event.title || 'Event'} banner`}
                     loading="lazy"
                 />
-                {(isRegistered || isOwnEvent) && (
+                {(isRegistered || isOwnEvent || (organizerView && eventStatus !== 'published')) && (
                     <div className="event-card-status-badges">
                         {isRegistered && <span className="event-registered-badge">✓ Registered</span>}
                         {isOwnEvent && <span className="event-own-badge">Organizer</span>}
+                        {organizerView && eventStatus === 'draft' && (
+                            <span className="event-badge" style={{ background: 'rgba(251, 191, 36, 0.2)', color: '#fbbf24' }}>Draft</span>
+                        )}
+                        {organizerView && eventStatus === 'cancelled' && (
+                            <span className="event-badge" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#f87171' }}>Cancelled</span>
+                        )}
                     </div>
                 )}
                 <time className="event-date" dateTime={event.date || undefined}>
@@ -45,8 +54,14 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
                         <MapPin size={11} style={{ display: 'inline', marginRight: 4, verticalAlign: -1 }} />
                         {event.mode || 'Format TBA'}
                     </span>
-                    <span className="event-badge" style={{ color: '#4ade80', borderColor: 'rgba(34, 197, 94, 0.3)' }}>
-                        Free
+                    <span
+                        className="event-badge"
+                        style={{
+                            color: paid ? '#fbbf24' : '#4ade80',
+                            borderColor: paid ? 'rgba(251, 191, 36, 0.35)' : 'rgba(34, 197, 94, 0.3)'
+                        }}
+                    >
+                        {formatEventPrice(event)}
                     </span>
                     {isCertificateProvided(event) && (
                         <span className="event-badge certificate-provided-badge">
@@ -60,8 +75,10 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
 
                 {organizerView && (
                     <div className="event-card-revenue" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span>Access:</span>
-                        <strong style={{ color: '#4ade80' }}>Free</strong>
+                        <span>{paid ? 'Revenue:' : 'Access:'}</span>
+                        <strong style={{ color: paid ? '#fbbf24' : '#4ade80' }}>
+                            {paid ? formatEventRevenue(event) : 'Free'}
+                        </strong>
                     </div>
                 )}
 
