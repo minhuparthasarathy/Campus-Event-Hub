@@ -99,33 +99,55 @@ function EventDetailsModal({
                     </div>
                 </dl>
 
-                <div className="event-modal-actions">
+                <div className="event-modal-actions" style={{ flexWrap: 'wrap', gap: 10 }}>
                     {onRegister && (isRegistered ? (
-                        <>
-                            {onViewTicket && registration && (
-                                <button
-                                    className="button button-primary"
-                                    type="button"
-                                    onClick={() => onViewTicket(event, registration)}
-                                >
-                                    <Ticket size={16} />
-                                    <span>View Entry Pass</span>
+                        registration?.payment_status === 'pending' ? (
+                            <>
+                                <span style={{ marginRight: 'auto', fontSize: '0.86rem', color: '#fbbf24', fontWeight: 600 }}>
+                                    ⏳ UTR ({registration.payment_id}) pending POC verification
+                                </span>
+                                <button className="button button-secondary" type="button" onClick={() => onWithdraw(event.id)}>
+                                    Withdraw registration
                                 </button>
-                            )}
-                            {onViewCertificate && registration && isCertificateProvided(event) && (
-                                <button
-                                    className="button button-outline"
-                                    type="button"
-                                    onClick={() => onViewCertificate(event, registration)}
-                                >
-                                    <Award size={16} />
-                                    <span>Certificate</span>
+                            </>
+                        ) : registration?.payment_status === 'failed' ? (
+                            <>
+                                <span style={{ marginRight: 'auto', fontSize: '0.86rem', color: '#f87171', fontWeight: 600 }}>
+                                    ✗ UTR ({registration.payment_id}) was rejected
+                                </span>
+                                <button className="button button-primary" type="button" onClick={() => onWithdraw(event.id)}>
+                                    Withdraw & Retry
                                 </button>
-                            )}
-                            <button className="button button-secondary" type="button" onClick={() => onWithdraw(event.id)}>
-                                {paid ? 'Withdraw & Refund' : 'Withdraw registration'}
-                            </button>
-                        </>
+                            </>
+                        ) : (
+                            <>
+                                {onViewTicket && registration && (
+                                    <button
+                                        className="button button-primary"
+                                        type="button"
+                                        onClick={() => onViewTicket(event, registration)}
+                                    >
+                                        <Ticket size={16} />
+                                        <span>View Entry Pass</span>
+                                    </button>
+                                )}
+                                {onViewCertificate && registration && isCertificateProvided(event) && (
+                                    <button
+                                        className="button button-outline"
+                                        type="button"
+                                        onClick={() => onViewCertificate(event, registration)}
+                                    >
+                                        <Award size={16} />
+                                        <span>Certificate</span>
+                                    </button>
+                                )}
+                                {(!paid || registration?.order_id) && (
+                                    <button className="button button-secondary" type="button" onClick={() => onWithdraw(event.id)}>
+                                        {paid ? 'Withdraw & Refund' : 'Withdraw registration'}
+                                    </button>
+                                )}
+                            </>
+                        )
                     ) : (
                         <button
                             className="button button-primary"

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, AlertCircle, IndianRupee } from 'lucide-react';
+import { Calendar, Tag, Users, Award, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, IndianRupee } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
+import { isValidUpiId } from '../utils/eventPayments';
 
 function CreateEvent() {
     const navigate = useNavigate();
@@ -25,7 +26,8 @@ function CreateEvent() {
     const [deadline, setDeadline] = useState("");
     const [type, setType] = useState("1");
     const [price, setPrice] = useState("");
-    const [hasPayoutAccount, setHasPayoutAccount] = useState(true);
+    const [pocName, setPocName] = useState("");
+    const [pocUpiId, setPocUpiId] = useState("");
     const [status, setStatus] = useState("published");
     const [certificate, setCertificate] = useState("");
     const [bannerFile, setBannerFile] = useState(null);
@@ -54,10 +56,13 @@ function CreateEvent() {
 
                 const { data: payoutAccount } = await supabase
                     .from('organiser_payout_accounts')
-                    .select('profile_id')
+                    .select('account_holder_name, upi_id')
                     .eq('profile_id', user.id)
                     .maybeSingle();
-                setHasPayoutAccount(Boolean(payoutAccount));
+                if (payoutAccount) {
+                    setPocName((current) => current || payoutAccount.account_holder_name || "");
+                    setPocUpiId((current) => current || payoutAccount.upi_id || "");
+                }
             } else {
                 alert("Please log in to create events");
                 navigate('/login');
@@ -136,13 +141,19 @@ function CreateEvent() {
 
         const isPaid = type === "2";
         const parsedPrice = isPaid ? Number.parseFloat(price) : 0.0;
+        const cleanPocName = (pocName || organiserName).trim();
+        const cleanPocUpi = pocUpiId.trim();
         if (isPaid) {
             if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 50000) {
                 alert("Paid event ticket price must be between Rs. 1 and Rs. 50,000.");
                 return;
             }
-            if (!hasPayoutAccount) {
-                alert("Please configure your Payout Account (UPI or Bank) in the Organiser Cockpit before publishing a paid event.");
+            if (cleanPocName.length < 3) {
+                alert("Enter the Event POC / Club Name receiving the UPI payment.");
+                return;
+            }
+            if (!isValidUpiId(cleanPocUpi)) {
+                alert("Enter a valid POC UPI ID (e.g., clubpoc@okicici) so students can scan & pay directly.");
                 return;
             }
         }
@@ -207,6 +218,8 @@ function CreateEvent() {
                         banner_url: bannerUrl,
                         type: isPaid ? "paid" : "free",
                         price: isPaid ? Number(parsedPrice.toFixed(2)) : 0.0,
+                        poc_name: isPaid ? cleanPocName : null,
+                        poc_upi_id: isPaid ? cleanPocUpi : null,
                         certificate_provided: certificate === "1",
                         certificate_available: certificate === "1",
                         status
@@ -422,7 +435,7 @@ function CreateEvent() {
                             <label><span>*</span>Event Pricing</label>
                             <select required value={type} onChange={(e) => setType(e.target.value)}>
                                 <option value="1">Free Event (Rs. 0)</option>
-                                <option value="2">Paid Ticket Event (Razorpay)</option>
+                                <option value="2">Paid Ticket Event (Direct UPI QR)</option>
                             </select>
                         </div>
 
@@ -438,35 +451,50 @@ function CreateEvent() {
 
                     {type === "2" && (
                         <>
-                            <div className="form-group">
-                                <label><span>*</span>Ticket Price (INR)</label>
-                                <div style={{ position: 'relative' }}>
-                                    <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label><span>*</span>Ticket Price (INR)</label>
+                                    <div style={{ position: 'relative' }}>
+                                        <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="50000"
+                                            step="1"
+                                            placeholder="e.g. 500"
+                                            required
+                                            style={{ paddingLeft: 38 }}
+                                            value={price}
+                                            onChange={(e) => setPrice(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="form-group">
+                                    <label><span>*</span>POC / Payee Name</label>
                                     <input
-                                        type="number"
-                                        min="1"
-                                        max="50000"
-                                        step="1"
-                                        placeholder="e.g. 199"
+                                        type="text"
+                                        placeholder="e.g. CIT Coding Club POC"
                                         required
-                                        style={{ paddingLeft: 38 }}
-                                        value={price}
-                                        onChange={(e) => setPrice(e.target.value)}
+                                        value={pocName}
+                                        onChange={(e) => setPocName(e.target.value)}
                                     />
                                 </div>
                             </div>
 
-                            {!hasPayoutAccount && (
-                                <div className="form-feedback form-feedback--error" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                        <AlertCircle size={18} />
-                                        <span>Add your UPI ID or Bank Account in Organiser Cockpit before creating a paid event.</span>
-                                    </div>
-                                    <Link to="/organiserDashboard" className="button button-outline" style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
-                                        Set Payout Account
-                                    </Link>
-                                </div>
-                            )}
+                            <div className="form-group">
+                                <label><span>*</span>POC UPI ID (Students scan & pay directly to this UPI)</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. clubpoc@okicici"
+                                    required
+                                    value={pocUpiId}
+                                    onChange={(e) => setPocUpiId(e.target.value)}
+                                />
+                                <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                                    A dynamic UPI QR code for Rs. {price || '0'} will be generated automatically for students, and you verify their UTR in Organiser Cockpit.
+                                </small>
+                            </div>
                         </>
                     )}
 

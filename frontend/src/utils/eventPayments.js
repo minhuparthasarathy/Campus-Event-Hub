@@ -65,6 +65,147 @@ async function callPaymentApi(path, { method = 'POST', token, body } = {}) {
     return data;
 }
 
+export function isValidUpiId(upiId) {
+    const clean = String(upiId || '').trim();
+    return /^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z0-9]{2,}$/.test(clean);
+}
+
+export function validateUtrNumber(utr) {
+    const clean = String(utr || '').trim().replace(/\s+/g, '');
+    if (!clean) {
+        return { valid: false, error: 'Enter the UPI Transaction ID / UTR number after paying.' };
+    }
+    if (!/^[A-Za-z0-9]{8,32}$/.test(clean)) {
+        return { valid: false, error: 'Transaction ID / UTR must be 8 to 32 alphanumeric characters (e.g., 12-digit UTR).' };
+    }
+    return { valid: true, cleanUtr: clean };
+}
+
+export function buildUpiPaymentUri({ upiId, payeeName, amount, note }) {
+    const cleanUpi = String(upiId || '').trim();
+    const cleanName = String(payeeName || 'Campus Event POC').trim().slice(0, 60);
+    const numericAmount = Number(amount);
+    const formattedAmount = Number.isFinite(numericAmount) && numericAmount > 0
+        ? numericAmount.toFixed(2)
+        : '0.00';
+    const cleanNote = String(note || 'Campus Event Registration').trim().slice(0, 80);
+
+    const params = new URLSearchParams({
+        pa: cleanUpi,
+        pn: cleanName,
+        am: formattedAmount,
+        cu: 'INR',
+        tn: cleanNote
+    });
+    return `upi://pay?${params.toString()}`;
+}
+
+export async function submitDirectUpiRegistration(
+    supabaseClient,
+    { event, userId, utrNumber, proofFile = null, registeredEventIds = [], now = new Date() }
+) {
+    if (!userId) {
+        return { ok: false, reason: 'UNAUTHENTICATED' };
+    }
+
+    const blockReason = getRegistrationBlockReason(event, now);
+    if (blockReason) {
+        await recordRegistrationAudit(supabaseClient, {
+            eventId: event.id,
+            studentId: userId,
+            action: 'REGISTRATION_BLOCKED',
+            details: {
+                reason: blockReason,
+                current_registrations: event.current_registrations,
+                max_participants: event.max_participants,
+                registration_deadline: event.registration_deadline
+            }
+        });
+        return { ok: false, reason: blockReason };
+    }
+
+    const alreadyRegistered = registeredEventIds.some((id) => String(id) === String(event.id));
+    if (alreadyRegistered) {
+        return { ok: false, reason: 'DUPLICATE' };
+    }
+
+    const utrCheck = validateUtrNumber(utrNumber);
+    if (!utrCheck.valid) {
+        return { ok: false, reason: 'INVALID_UTR', error: new Error(utrCheck.error) };
+    }
+
+    let proofPath = null;
+    if (proofFile) {
+        const extension = String(proofFile.name || 'proof.webp').split('.').pop() || 'webp';
+        const objectPath = `${userId}/${event.id}-${Date.now()}.${extension}`;
+        const { error: uploadErr } = await supabaseClient.storage
+            .from('payment-proofs')
+            .upload(objectPath, proofFile);
+
+        if (uploadErr) {
+            return {
+                ok: false,
+                reason: 'PROOF_UPLOAD_ERROR',
+                error: new Error('Failed to upload payment screenshot: ' + uploadErr.message)
+            };
+        }
+        proofPath = objectPath;
+    }
+
+    const amountPaid = Number(event.price) || 0;
+    const { data, error } = await supabaseClient
+        .from('registrations')
+        .insert([{
+            event_id: event.id,
+            student_id: userId,
+            payment_id: utrCheck.cleanUtr,
+            payment_status: 'pending',
+            amount_paid: amountPaid,
+            ...(proofPath ? { payment_proof_url: proofPath } : {}),
+            status: 'active'
+        }])
+        .select()
+        .single();
+
+    if (error) {
+        const msg = String(error.message || '');
+        const isDuplicateUtr = msg.toLowerCase().includes('unique_utr')
+            || msg.toLowerCase().includes('payment_id');
+        const friendlyError = isDuplicateUtr
+            ? new Error('This UPI Transaction ID (UTR) has already been submitted for this event.')
+            : error;
+
+        await recordRegistrationAudit(supabaseClient, {
+            eventId: event.id,
+            studentId: userId,
+            action: 'PAYMENT_UTR_FAILED',
+            details: {
+                error: friendlyError.message,
+                utr: utrCheck.cleanUtr
+            }
+        });
+        return { ok: false, reason: 'INSERT_ERROR', error: friendlyError };
+    }
+
+    await recordRegistrationAudit(supabaseClient, {
+        eventId: event.id,
+        studentId: userId,
+        action: 'PAYMENT_UTR_SUBMITTED',
+        details: {
+            utr: utrCheck.cleanUtr,
+            amount_paid: amountPaid,
+            has_proof: Boolean(proofPath)
+        }
+    });
+
+    return {
+        ok: true,
+        registration: data,
+        utr: utrCheck.cleanUtr,
+        amountPaid
+    };
+}
+
 export function validatePayoutAccountForm({
     payoutMethod,
     accountHolderName,

@@ -15,6 +15,18 @@ export function isActiveRegistration(registration) {
     );
 }
 
+export function isPendingPaymentRegistration(registration) {
+    if (!registration) return false;
+    const regStatus = String(registration.status || 'active').toLowerCase();
+    const payStatus = String(registration.payment_status || '').toLowerCase();
+    return regStatus !== 'cancelled' && payStatus === 'pending';
+}
+
+export function isRejectedPaymentRegistration(registration) {
+    if (!registration) return false;
+    return String(registration.payment_status || '').toLowerCase() === 'failed';
+}
+
 export function getEventRegistrationCount(event) {
     if (!event) return 0;
     const directCount = Number(event.current_registrations);

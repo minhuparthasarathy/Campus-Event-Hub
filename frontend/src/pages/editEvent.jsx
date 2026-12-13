@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Calendar, Tag, Users, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, IndianRupee, AlertCircle, Trash2, Ban } from 'lucide-react';
+import { Calendar, Tag, Users, Image as ImageIcon, ArrowLeft, ArrowRight, Sparkles, IndianRupee, Trash2, Ban } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { getDefaultEventImage } from '../utils/eventImages';
 import { isCertificateProvided } from '../utils/eventCertificates';
-import { cancelEventWithRefunds } from '../utils/eventPayments';
+import { cancelEventWithRefunds, isValidUpiId } from '../utils/eventPayments';
 
 function EditEvent() {
     const navigate = useNavigate();
@@ -33,7 +33,8 @@ function EditEvent() {
     const [type, setType] = useState("1");
     const [price, setPrice] = useState("");
     const [pricingLocked, setPricingLocked] = useState(false);
-    const [hasPayoutAccount, setHasPayoutAccount] = useState(true);
+    const [pocName, setPocName] = useState("");
+    const [pocUpiId, setPocUpiId] = useState("");
     const [status, setStatus] = useState("published");
     const [currentRegistrations, setCurrentRegistrations] = useState(0);
     const [certificate, setCertificate] = useState("");
@@ -91,19 +92,28 @@ function EditEvent() {
                 setImage(event.banner_url || null);
                 setType(event.type === 'paid' ? '2' : '1');
                 setPrice(event.type === 'paid' && event.price ? String(event.price) : "");
+                setPocName(event.poc_name || event.organiser_name || "");
+                setPocUpiId(event.poc_upi_id || "");
                 setPricingLocked(event.type === 'paid' && (Number(event.current_registrations) || 0) > 0);
                 setStatus(event.status || 'published');
                 setCurrentRegistrations(Number(event.current_registrations) || 0);
                 setCertificate(isCertificateProvided(event) ? "1" : "2");
 
                 const { data: { user } } = await supabase.auth.getUser();
-                if (user) {
+                if (user && !event.poc_upi_id) {
                     const { data: payoutAccount } = await supabase
                         .from('organiser_payout_accounts')
-                        .select('profile_id')
+                        .select('account_holder_name, upi_id')
                         .eq('profile_id', user.id)
                         .maybeSingle();
-                    setHasPayoutAccount(Boolean(payoutAccount));
+                    if (payoutAccount) {
+                        if (!event.poc_name && payoutAccount.account_holder_name) {
+                            setPocName(payoutAccount.account_holder_name);
+                        }
+                        if (payoutAccount.upi_id) {
+                            setPocUpiId(payoutAccount.upi_id);
+                        }
+                    }
                 }
 
             } catch (err) {
@@ -189,13 +199,19 @@ function EditEvent() {
 
         const isPaid = type === "2";
         const parsedPrice = isPaid ? Number.parseFloat(price) : 0.0;
+        const cleanPocName = (pocName || organiserName).trim();
+        const cleanPocUpi = pocUpiId.trim();
         if (isPaid) {
             if (!Number.isFinite(parsedPrice) || parsedPrice < 1 || parsedPrice > 50000) {
                 alert("Paid event ticket price must be between Rs. 1 and Rs. 50,000.");
                 return;
             }
-            if (!pricingLocked && !hasPayoutAccount) {
-                alert("Please configure your Payout Account (UPI or Bank) in the Organiser Cockpit before setting a paid ticket price.");
+            if (cleanPocName.length < 3) {
+                alert("Enter the Event POC / Club Name receiving the UPI payment.");
+                return;
+            }
+            if (!isValidUpiId(cleanPocUpi)) {
+                alert("Enter a valid POC UPI ID (e.g., clubpoc@okicici) for direct student payments.");
                 return;
             }
         }
@@ -261,6 +277,8 @@ function EditEvent() {
                         type: isPaid ? "paid" : "free",
                         price: isPaid ? Number(parsedPrice.toFixed(2)) : 0.0
                     }),
+                    poc_name: isPaid ? cleanPocName : null,
+                    poc_upi_id: isPaid ? cleanPocUpi : null,
                     status: status === 'cancelled' ? 'cancelled' : status,
                     certificate_provided: certificate === "1",
                     certificate_available: certificate === "1"
@@ -298,14 +316,16 @@ function EditEvent() {
                 return;
             }
 
-            // If free event and payment server isn't reachable, fall back to direct Supabase cancellation
-            if (type !== "2") {
+            // Fall back to direct Supabase cancellation for free or Direct UPI events when payment server is not running
+            if (type !== "2" || Boolean(pocUpiId)) {
                 const { error } = await supabase
                     .from('events')
                     .update({ status: 'cancelled' })
                     .eq('id', eventId);
                 if (error) throw error;
-                alert("Event cancelled successfully.");
+                alert(type === "2"
+                    ? "Event cancelled. Please refund any verified UPI attendees directly from your POC UPI app."
+                    : "Event cancelled successfully.");
                 navigate('/organiserDashboard');
                 return;
             }
@@ -542,7 +562,7 @@ function EditEvent() {
                                 onChange={(e) => setType(e.target.value)}
                             >
                                 <option value="1">Free Event (Rs. 0)</option>
-                                <option value="2">Paid Ticket Event (Razorpay)</option>
+                                <option value="2">Paid Ticket Event (Direct UPI QR)</option>
                             </select>
                         </div>
 
@@ -558,41 +578,53 @@ function EditEvent() {
 
                     {type === "2" && (
                         <>
-                            <div className="form-group">
-                                <label><span>*</span>Ticket Price (INR)</label>
-                                <div style={{ position: 'relative' }}>
-                                    <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                            <div className="form-grid-2">
+                                <div className="form-group">
+                                    <label><span>*</span>Ticket Price (INR)</label>
+                                    <div style={{ position: 'relative' }}>
+                                        <IndianRupee size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="50000"
+                                            step="1"
+                                            placeholder="e.g. 500"
+                                            required
+                                            disabled={pricingLocked}
+                                            style={{ paddingLeft: 38 }}
+                                            value={price}
+                                            onChange={(e) => setPrice(e.target.value)}
+                                        />
+                                    </div>
+                                    {pricingLocked && (
+                                        <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
+                                            Ticket pricing is locked because students have already submitted registrations for this event.
+                                        </small>
+                                    )}
+                                </div>
+
+                                <div className="form-group">
+                                    <label><span>*</span>POC / Payee Name</label>
                                     <input
-                                        type="number"
-                                        min="1"
-                                        max="50000"
-                                        step="1"
-                                        placeholder="e.g. 199"
+                                        type="text"
+                                        placeholder="e.g. CIT Coding Club POC"
                                         required
-                                        disabled={pricingLocked}
-                                        style={{ paddingLeft: 38 }}
-                                        value={price}
-                                        onChange={(e) => setPrice(e.target.value)}
+                                        value={pocName}
+                                        onChange={(e) => setPocName(e.target.value)}
                                     />
                                 </div>
-                                {pricingLocked && (
-                                    <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: 6 }}>
-                                        Ticket pricing is locked because students have already purchased registrations for this event.
-                                    </small>
-                                )}
                             </div>
 
-                            {!pricingLocked && !hasPayoutAccount && (
-                                <div className="form-feedback form-feedback--error" style={{ marginBottom: 18, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                        <AlertCircle size={18} />
-                                        <span>Add your UPI ID or Bank Account in Organiser Cockpit before saving as a paid event.</span>
-                                    </div>
-                                    <Link to="/organiserDashboard" className="button button-outline" style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
-                                        Set Payout Account
-                                    </Link>
-                                </div>
-                            )}
+                            <div className="form-group">
+                                <label><span>*</span>POC UPI ID (Students scan & pay directly to this UPI)</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. clubpoc@okicici"
+                                    required
+                                    value={pocUpiId}
+                                    onChange={(e) => setPocUpiId(e.target.value)}
+                                />
+                            </div>
                         </>
                     )}
 

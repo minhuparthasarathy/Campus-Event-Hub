@@ -7,20 +7,21 @@ You only need **two services**: **Supabase** (Postgres, Auth, Storage) and **Ver
 ## Step 1: Supabase Database & Storage
 
 1. Ensure your Supabase project is active (not paused).
-2. Open **Supabase Dashboard -> SQL Editor** and run [`backend/paid_events_migration.sql`](./backend/paid_events_migration.sql) (for existing databases) or [`backend/schema.sql`](./backend/schema.sql) (for brand-new databases).
+2. Open **Supabase Dashboard -> SQL Editor** and run:
+   - [`backend/paid_events_migration.sql`](./backend/paid_events_migration.sql) (if upgrading an existing DB)
+   - [`backend/direct_upi_migration.sql`](./backend/direct_upi_migration.sql) (enables per-event POC UPI QR payments, UTR uniqueness, POC approval triggers, and `payment-proofs` storage bucket)
+   *(Or run [`backend/schema.sql`](./backend/schema.sql) for a brand-new database.)*
 3. In **Supabase -> Authentication -> URL Configuration**, add your Vercel URL (e.g. `https://your-app.vercel.app`) to **Site URL** and **Redirect URLs** (`https://your-app.vercel.app/**`).
 
 ---
 
-## Step 2: Razorpay Keys (Test Mode or Live Mode)
+## Step 2: Payment Setup (Direct UPI QR — No KYC Needed!)
 
-1. Log into the **Razorpay Dashboard**.
-2. For testing without a business bank account or KYC, switch to **Test Mode**.
-3. Go to **Account & Settings -> API Keys** and copy `RAZORPAY_KEY_ID` (`rzp_test_...`) and `RAZORPAY_KEY_SECRET`.
-4. Go to **Account & Settings -> Webhooks -> Add New Webhook**:
-   - **Webhook URL:** `https://your-app.vercel.app/api/payments/webhook`
-   - **Secret:** choose a strong string (`RAZORPAY_WEBHOOK_SECRET`)
-   - **Active Events:** `payment.captured`, `payment.failed`, `refund.processed`
+By default, paid events use **Direct UPI QR + UTR Verification**:
+* Organisers enter their **POC Name & UPI ID** when creating a paid event (e.g. Rs. 500/person).
+* Students scan the generated `upi://pay` QR code, pay directly to the POC's UPI/bank account, and submit their **Transaction ID (UTR)**.
+* Organisers verify and approve/reject the UTR in **Organiser Cockpit -> Roster & Check-ins**, unlocking the student's QR Entry Pass.
+* **No Razorpay KYC or server payment secrets are required** for Direct UPI QR events! *(Razorpay keys in Step 3 are only needed if you optionally host legacy Razorpay orders).*
 
 ---
 

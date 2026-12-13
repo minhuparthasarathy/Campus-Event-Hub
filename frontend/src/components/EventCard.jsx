@@ -13,10 +13,12 @@ function formatEventDate(date) {
     });
 }
 
-function EventCard({ event, onView, organizerView = false, isRegistered = false, isOwnEvent = false }) {
+function EventCard({ event, onView, organizerView = false, isRegistered = false, paymentStatus = null, isOwnEvent = false }) {
     if (!event) return null;
     const paid = isPaidEvent(event);
     const eventStatus = String(event.status || 'published').toLowerCase();
+    const isPendingUtr = isRegistered && paymentStatus === 'pending';
+    const isRejectedUtr = isRegistered && paymentStatus === 'failed';
 
     return (
         <article className="event-card">
@@ -28,7 +30,17 @@ function EventCard({ event, onView, organizerView = false, isRegistered = false,
                 />
                 {(isRegistered || isOwnEvent || (organizerView && eventStatus !== 'published')) && (
                     <div className="event-card-status-badges">
-                        {isRegistered && <span className="event-registered-badge">✓ Registered</span>}
+                        {isPendingUtr && (
+                            <span className="event-badge" style={{ background: 'rgba(251, 191, 36, 0.25)', color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)' }}>
+                                ⏳ Pending Verification
+                            </span>
+                        )}
+                        {isRejectedUtr && (
+                            <span className="event-badge" style={{ background: 'rgba(239, 68, 68, 0.25)', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.5)' }}>
+                                ✗ UTR Rejected
+                            </span>
+                        )}
+                        {isRegistered && !isPendingUtr && !isRejectedUtr && <span className="event-registered-badge">✓ Registered</span>}
                         {isOwnEvent && <span className="event-own-badge">Organizer</span>}
                         {organizerView && eventStatus === 'draft' && (
                             <span className="event-badge" style={{ background: 'rgba(251, 191, 36, 0.2)', color: '#fbbf24' }}>Draft</span>

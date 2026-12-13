@@ -6,12 +6,15 @@ import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
 import TicketPassModal from '../components/TicketPassModal';
 import CertificateModal from '../components/CertificateModal';
+import UpiPaymentModal from '../components/UpiPaymentModal';
 import { isCertificateProvided } from '../utils/eventCertificates';
 import {
     getRegistrationBlockReason,
     isActiveRegistration,
     isCapacityFull,
     isDeadlinePassed,
+    isPendingPaymentRegistration,
+    isRejectedPaymentRegistration,
     registerStudentForFreeEvent,
     withdrawStudentRegistration
 } from '../utils/studentRegistrations';
@@ -42,6 +45,7 @@ function StudentDashboard({ addNotification }) {
     const [activeEvent, setActiveEvent] = useState(null);
     const [ticketModalData, setTicketModalData] = useState(null);
     const [certificateModalData, setCertificateModalData] = useState(null);
+    const [upiPaymentEvent, setUpiPaymentEvent] = useState(null);
     const dashboardInitialized = useRef(false);
     const now = new Date();
 
@@ -67,14 +71,18 @@ function StudentDashboard({ addNotification }) {
             return { activeRegistrations: [], eventIds: [], error: registrationError.message };
         }
 
-        const activeRegistrations = (registrationData || []).filter(isActiveRegistration);
+        const visibleRegistrations = (registrationData || []).filter((registration) => (
+            isActiveRegistration(registration)
+            || isPendingPaymentRegistration(registration)
+            || isRejectedPaymentRegistration(registration)
+        ));
         const eventIds = [...new Set(
-            activeRegistrations
+            visibleRegistrations
                 .map((registration) => registration.event_id)
                 .filter(Boolean)
                 .map((eventId) => String(eventId))
         )];
-        return { activeRegistrations, eventIds, error: "" };
+        return { activeRegistrations: visibleRegistrations, eventIds, error: "" };
     }, []);
 
     const refreshStudentData = useCallback(async (studentId) => {
@@ -170,6 +178,25 @@ function StudentDashboard({ addNotification }) {
         }
 
         if (isPaidEvent(event)) {
+            if (event.poc_upi_id) {
+                const blockReason = getRegistrationBlockReason(event, now);
+                if (blockReason === 'DEADLINE') {
+                    alert('Registration deadline has passed.');
+                    return;
+                }
+                if (blockReason === 'CAPACITY') {
+                    alert('Event is full.');
+                    return;
+                }
+                if (normalizedRegisteredEventIds.has(String(event.id))) {
+                    alert('You already have a registration or pending UTR submission for this event.');
+                    return;
+                }
+                setActiveEvent(null);
+                setUpiPaymentEvent(event);
+                return;
+            }
+
             const paidResult = await registerStudentForPaidEvent(supabase, {
                 event,
                 userId,
@@ -241,19 +268,30 @@ function StudentDashboard({ addNotification }) {
 
     const handleWithdraw = async (eventId) => {
         const activeReg = registrations.find((reg) => String(reg.event_id) === String(eventId));
-        const isPaidReg = activeReg
+        const isRazorpayPaidReg = activeReg
             && activeReg.payment_status === 'completed'
-            && (Number(activeReg.amount_paid) > 0 || Boolean(activeReg.payment_id));
+            && Boolean(activeReg.order_id);
+        const isDirectUpiVerifiedReg = activeReg
+            && activeReg.payment_status === 'completed'
+            && !activeReg.order_id
+            && Number(activeReg.amount_paid) > 0;
 
-        const confirmMessage = isPaidReg
+        if (isDirectUpiVerifiedReg) {
+            alert("Your Direct UPI payment has already been verified by the event POC. Please contact the event organiser directly for any refund request.");
+            return;
+        }
+
+        const confirmMessage = isRazorpayPaidReg
             ? "Are you sure you want to withdraw from this paid event? A full refund will be initiated to your payment method."
-            : "Are you sure you want to withdraw registration from this event?";
+            : activeReg?.payment_status === 'failed'
+                ? "Remove this rejected registration so you can submit a new UTR?"
+                : "Are you sure you want to withdraw registration from this event?";
 
         if (!window.confirm(confirmMessage)) {
             return;
         }
 
-        if (isPaidReg) {
+        if (isRazorpayPaidReg) {
             const refundResult = await withdrawPaidRegistration(supabase, { eventId });
             if (!refundResult.ok) {
                 alert("Failed to process refund withdrawal: " + (refundResult.error?.message || 'Unknown error'));
@@ -488,14 +526,18 @@ function StudentDashboard({ addNotification }) {
                                         </div>
                                     ) : (
                                         <div className="event-grid">
-                                            {visibleRegisteredEvents.map(event => (
-                                                <EventCard
-                                                    key={event.id}
-                                                    event={event}
-                                                    isRegistered
-                                                    onView={() => setActiveEvent(event)}
-                                                />
-                                            ))}
+                                            {visibleRegisteredEvents.map(event => {
+                                                const matchingReg = registrations.find((reg) => String(reg.event_id) === String(event.id));
+                                                return (
+                                                    <EventCard
+                                                        key={event.id}
+                                                        event={event}
+                                                        isRegistered
+                                                        paymentStatus={matchingReg?.payment_status || null}
+                                                        onView={() => setActiveEvent(event)}
+                                                    />
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </>
@@ -574,7 +616,15 @@ function StudentDashboard({ addNotification }) {
                         <div className="event-grid">
                             {registrations.map(reg => (
                                 reg.events
-                                    ? <EventCard key={reg.id} event={reg.events} isRegistered onView={() => setActiveEvent(reg.events)} />
+                                    ? (
+                                        <EventCard
+                                            key={reg.id}
+                                            event={reg.events}
+                                            isRegistered
+                                            paymentStatus={reg.payment_status}
+                                            onView={() => setActiveEvent(reg.events)}
+                                        />
+                                    )
                                     : <article key={reg.id} className="event-card"><div style={{ padding: 20 }}><h3>Event unavailable</h3></div></article>
                             ))}
                         </div>
@@ -614,6 +664,27 @@ function StudentDashboard({ addNotification }) {
                 registration={certificateModalData?.registration}
                 studentName={name}
                 onClose={() => setCertificateModalData(null)}
+            />
+
+            <UpiPaymentModal
+                event={upiPaymentEvent}
+                userId={userId}
+                registeredEventIds={registeredEventIds}
+                supabaseClient={supabase}
+                onClose={() => setUpiPaymentEvent(null)}
+                onSuccess={async (result) => {
+                    const submittedEvent = upiPaymentEvent;
+                    setUpiPaymentEvent(null);
+                    alert(`Payment UTR (${result.utr}) submitted for ${submittedEvent?.title}! Your QR Entry Pass will unlock once verified by the event POC.`);
+                    if (addNotification) {
+                        addNotification({
+                            type: 'warning',
+                            title: 'UTR submitted for verification',
+                            message: `Your payment reference ${result.utr} for ${submittedEvent?.title} is awaiting POC verification.`
+                        });
+                    }
+                    await refreshStudentData(userId);
+                }}
             />
         </div>
     );

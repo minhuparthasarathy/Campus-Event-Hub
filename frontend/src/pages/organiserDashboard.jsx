@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { PlusCircle, Users, Calendar, X, Search, Download, CheckCircle2 } from 'lucide-react';
+import { PlusCircle, Users, Calendar, X, Search, Download, CheckCircle2, Eye, Check, Ban } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import EventCard from '../components/EventCard';
 import EventDetailsModal from '../components/EventDetailsModal';
@@ -182,6 +182,7 @@ function OrganiserDashboard({ addNotification }) {
                     status,
                     payment_status,
                     payment_id,
+                    payment_proof_url,
                     amount_paid,
                     ticket_code,
                     checked_in_at,
@@ -213,6 +214,7 @@ function OrganiserDashboard({ addNotification }) {
                     status: r.status || "active",
                     payment_status: r.payment_status || "free",
                     payment_id: r.payment_id || "N/A",
+                    payment_proof_url: r.payment_proof_url || null,
                     amount_paid: Number(r.amount_paid) || 0,
                     ticket_code: r.ticket_code || `CEH-${String(r.id || '').replace(/-/g, '').slice(0, 8).toUpperCase()}`,
                     checked_in_at: r.checked_in_at || null,
@@ -318,6 +320,10 @@ function OrganiserDashboard({ addNotification }) {
 
     const handleToggleCheckIn = async (participant) => {
         if (!participant?.id || String(participant.status || 'active').toLowerCase() === 'cancelled') return;
+        if (participant.payment_status === 'pending' || participant.payment_status === 'failed') {
+            alert('Verify the student payment UTR before checking them in.');
+            return;
+        }
         const nextCheckedInAt = participant.checked_in_at ? null : new Date().toISOString();
         const { error } = await supabase
             .from('registrations')
@@ -333,6 +339,49 @@ function OrganiserDashboard({ addNotification }) {
         setActiveEventParticipants((current) => (current || []).map((row) => (
             row.id === participant.id ? { ...row, checked_in_at: nextCheckedInAt } : row
         )));
+    };
+
+    const handleVerifyUtr = async (participant, nextPaymentStatus) => {
+        if (!participant?.id) return;
+        const actionLabel = nextPaymentStatus === 'completed' ? 'Approve' : 'Reject';
+        if (!window.confirm(`${actionLabel} payment UTR "${participant.payment_id}" for ${participant.name}?`)) {
+            return;
+        }
+
+        const nextRegStatus = nextPaymentStatus === 'completed' ? 'active' : 'cancelled';
+        const { error } = await supabase
+            .from('registrations')
+            .update({
+                payment_status: nextPaymentStatus,
+                status: nextRegStatus
+            })
+            .eq('id', participant.id)
+            .eq('event_id', activeRosterEventId);
+
+        if (error) {
+            alert(`Unable to ${actionLabel.toLowerCase()} UTR: ` + error.message);
+            return;
+        }
+
+        setActiveEventParticipants((current) => (current || []).map((row) => (
+            row.id === participant.id
+                ? { ...row, payment_status: nextPaymentStatus, status: nextRegStatus }
+                : row
+        )));
+        await fetchEventsAndStats(userId);
+    };
+
+    const handleViewProof = async (participant) => {
+        if (!participant?.payment_proof_url) return;
+        const { data, error } = await supabase.storage
+            .from('payment-proofs')
+            .createSignedUrl(participant.payment_proof_url, 120);
+
+        if (error || !data?.signedUrl) {
+            alert('Unable to open payment proof: ' + (error?.message || 'File not available'));
+            return;
+        }
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
     };
 
     const filteredParticipants = (activeEventParticipants || []).filter(p => {
@@ -547,36 +596,81 @@ function OrganiserDashboard({ addNotification }) {
                                                 <td>{p.register_number}</td>
                                                 <td>{p.phone}</td>
                                                 <td>
-                                                    <span style={{ fontWeight: 600, color: p.payment_status === 'completed' && p.amount_paid > 0 ? '#fbbf24' : '#4ade80' }}>
-                                                        {p.payment_status === 'completed' && p.amount_paid > 0
-                                                            ? formatRupees(p.amount_paid)
+                                                    <span style={{
+                                                        fontWeight: 600,
+                                                        color: p.payment_status === 'completed' && p.amount_paid > 0
+                                                            ? '#fbbf24'
+                                                            : p.payment_status === 'pending'
+                                                                ? '#fbbf24'
+                                                                : p.payment_status === 'failed'
+                                                                    ? '#f87171'
+                                                                    : '#4ade80'
+                                                    }}>
+                                                        {p.amount_paid > 0
+                                                            ? `${formatRupees(p.amount_paid)} (${p.payment_status === 'completed' ? 'Verified' : p.payment_status === 'pending' ? 'Pending UTR' : 'Rejected'})`
                                                             : 'Free'}
                                                     </span>
                                                     {p.payment_id && p.payment_id !== 'N/A' && (
-                                                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                                            {p.payment_id}
+                                                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                                                            UTR: {p.payment_id}
                                                         </span>
                                                     )}
-                                                </td>
-                                                <td>
-                                                    <span style={{ display: 'block', fontFamily: 'monospace', fontSize: '0.78rem', marginBottom: 4 }}>
-                                                        {p.ticket_code}
-                                                    </span>
-                                                    {String(p.status || 'active').toLowerCase() !== 'cancelled' && (
+                                                    {p.payment_proof_url && (
                                                         <button
                                                             type="button"
                                                             className="button button-outline"
-                                                            onClick={() => handleToggleCheckIn(p)}
-                                                            style={{
-                                                                padding: '4px 10px',
-                                                                fontSize: '0.74rem',
-                                                                borderColor: p.checked_in_at ? 'rgba(34, 197, 94, 0.5)' : 'var(--border)',
-                                                                color: p.checked_in_at ? '#4ade80' : 'var(--text-primary)'
-                                                            }}
+                                                            onClick={() => handleViewProof(p)}
+                                                            style={{ padding: '2px 8px', fontSize: '0.7rem', marginTop: 4 }}
                                                         >
-                                                            <CheckCircle2 size={12} />
-                                                            <span>{p.checked_in_at ? 'Checked In' : 'Check In'}</span>
+                                                            <Eye size={11} />
+                                                            <span>Proof</span>
                                                         </button>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {p.payment_status === 'pending' ? (
+                                                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                                            <button
+                                                                type="button"
+                                                                className="button button-outline"
+                                                                onClick={() => handleVerifyUtr(p, 'completed')}
+                                                                style={{ padding: '4px 10px', fontSize: '0.74rem', borderColor: 'rgba(34, 197, 94, 0.5)', color: '#4ade80' }}
+                                                            >
+                                                                <Check size={12} />
+                                                                <span>Approve</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="button button-outline"
+                                                                onClick={() => handleVerifyUtr(p, 'failed')}
+                                                                style={{ padding: '4px 10px', fontSize: '0.74rem', borderColor: 'rgba(239, 68, 68, 0.5)', color: '#f87171' }}
+                                                            >
+                                                                <Ban size={12} />
+                                                                <span>Reject</span>
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <span style={{ display: 'block', fontFamily: 'monospace', fontSize: '0.78rem', marginBottom: 4 }}>
+                                                                {p.ticket_code}
+                                                            </span>
+                                                            {String(p.status || 'active').toLowerCase() !== 'cancelled' && p.payment_status !== 'failed' && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="button button-outline"
+                                                                    onClick={() => handleToggleCheckIn(p)}
+                                                                    style={{
+                                                                        padding: '4px 10px',
+                                                                        fontSize: '0.74rem',
+                                                                        borderColor: p.checked_in_at ? 'rgba(34, 197, 94, 0.5)' : 'var(--border)',
+                                                                        color: p.checked_in_at ? '#4ade80' : 'var(--text-primary)'
+                                                                    }}
+                                                                >
+                                                                    <CheckCircle2 size={12} />
+                                                                    <span>{p.checked_in_at ? 'Checked In' : 'Check In'}</span>
+                                                                </button>
+                                                            )}
+                                                        </>
                                                     )}
                                                 </td>
                                                 <td>
