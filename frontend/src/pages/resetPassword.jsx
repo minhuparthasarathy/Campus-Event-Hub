@@ -1,16 +1,67 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Lock, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
+import { parseAuthCallbackUrl } from '../utils/authVerification';
 
 function ResetPassword() {
+    const [initialCallback] = useState(() =>
+        parseAuthCallbackUrl(window.location.search, window.location.hash)
+    );
     const [pass, setPass] = useState("");
     const [cpass, setCpass] = useState("");
     const [showpass, setShowpass] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [errorMessage, setErrorMessage] = useState("");
+    const [checkingSession, setCheckingSession] = useState(() => !initialCallback.hasError);
+    const [hasRecoverySession, setHasRecoverySession] = useState(false);
+    const [errorMessage, setErrorMessage] = useState(() => {
+        if (!initialCallback.hasError) return "";
+        return initialCallback.isExpiredOrInvalid
+            ? "This password reset link has expired or was already used. Please request a new reset email."
+            : initialCallback.errorDescription || "The password reset link is invalid. Please request a new one.";
+    });
     const navigate = useNavigate();
+
+    useEffect(() => {
+        if (initialCallback.hasError) {
+            return undefined;
+        }
+
+        let active = true;
+
+        const syncSession = async () => {
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!active) return;
+                if (session) {
+                    setHasRecoverySession(true);
+                    setErrorMessage("");
+                } else {
+                    setHasRecoverySession(false);
+                    setErrorMessage("No active password reset session found. Open the reset link from your email or request a new one.");
+                }
+            } finally {
+                if (active) setCheckingSession(false);
+            }
+        };
+
+        syncSession();
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (!active) return;
+            if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+                setHasRecoverySession(true);
+                setErrorMessage("");
+                setCheckingSession(false);
+            }
+        });
+
+        return () => {
+            active = false;
+            subscription?.unsubscribe();
+        };
+    }, [initialCallback]);
 
     const handleSubmit = async (e) => {
         if (e) e.preventDefault();
@@ -56,9 +107,16 @@ function ResetPassword() {
                 <p className="auth-subtitle">Create a secure new password for your account</p>
 
                 {errorMessage && (
-                    <div className="form-feedback form-feedback--error" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <AlertCircle size={18} />
-                        <span>{errorMessage}</span>
+                    <div className="form-feedback form-feedback--error" style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                            <span>{errorMessage}</span>
+                        </div>
+                        {!checkingSession && !hasRecoverySession && (
+                            <Link to="/forgot-password" style={{ color: 'inherit', fontWeight: 700, textDecoration: 'underline', marginLeft: 28 }}>
+                                Request a new password reset link
+                            </Link>
+                        )}
                     </div>
                 )}
 
@@ -101,11 +159,11 @@ function ResetPassword() {
                     <button
                         type="submit"
                         className="button button-primary"
-                        disabled={loading}
+                        disabled={loading || checkingSession || !hasRecoverySession}
                         style={{ width: '100%', marginTop: 8, padding: '14px' }}
                     >
-                        <span>{loading ? "Updating Password..." : "Update Password"}</span>
-                        {!loading && <ArrowRight size={18} />}
+                        <span>{checkingSession ? "Verifying Reset Link..." : loading ? "Updating Password..." : "Update Password"}</span>
+                        {!loading && !checkingSession && <ArrowRight size={18} />}
                     </button>
                 </form>
 

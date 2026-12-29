@@ -16,6 +16,7 @@ import { supabase } from '../supabaseClient';
 import PasswordVisibilityToggle from '../components/PasswordVisibilityToggle';
 import ResendVerificationBox from '../components/ResendVerificationBox';
 import {
+    RESEND_COOLDOWN_SECONDS,
     resolvePostLoginDestination,
     signUpWithVerification,
     validateCampusEmail
@@ -175,6 +176,7 @@ function Signup() {
                         <ResendVerificationBox
                             key={verificationNotice.email}
                             initialEmail={verificationNotice.email}
+                            initialCooldownSeconds={isFreshVerification ? RESEND_COOLDOWN_SECONDS : 0}
                         />
 
                         <Link

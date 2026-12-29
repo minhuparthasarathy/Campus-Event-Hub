@@ -4,14 +4,24 @@ You only need **two services**: **Supabase** (Postgres, Auth, Storage) and **Ver
 
 ---
 
-## Step 1: Supabase Database & Storage
+## Step 1: Supabase Database, Storage & Auth SMTP
 
 1. Ensure your Supabase project is active (not paused).
 2. Open **Supabase Dashboard -> SQL Editor** and run:
    - [`backend/paid_events_migration.sql`](./backend/paid_events_migration.sql) (if upgrading an existing DB)
    - [`backend/direct_upi_migration.sql`](./backend/direct_upi_migration.sql) (enables per-event POC UPI QR payments, UTR uniqueness, POC approval triggers, and `payment-proofs` storage bucket)
    *(Or run [`backend/schema.sql`](./backend/schema.sql) for a brand-new database.)*
-3. In **Supabase -> Authentication -> URL Configuration**, add your Vercel URL (e.g. `https://your-app.vercel.app`) to **Site URL** and **Redirect URLs** (`https://your-app.vercel.app/**`).
+3. **Configure Custom SMTP (Required for reliable Signup & Password Reset emails):**
+   Supabase's built-in mailer is capped at 2 emails/hour and often drops/blocks deliveries.
+   - Go to **Supabase Dashboard -> Project Settings -> Authentication -> SMTP Settings** and enable **Custom SMTP**.
+   - **Host:** `smtp.gmail.com` | **Port:** `465` (SSL)
+   - **Username / Sender Email:** your project Gmail address (e.g. `campus.event.hub.cit@gmail.com`)
+   - **Sender Name:** `Campus Event Hub`
+   - **Password:** your 16-character Gmail App Password *(with spaces removed; enter directly in Supabase Dashboard — **never commit SMTP passwords to git or `.env` files**)*
+   - Then check **Authentication -> Rate Limits** and confirm email send limits are higher than the default 2/hr.
+4. In **Supabase -> Authentication -> URL Configuration**, set:
+   - **Site URL:** `https://your-app.vercel.app` (or `http://localhost:5173` while testing locally)
+   - **Redirect URLs:** add both `https://your-app.vercel.app/**` and `http://localhost:5173/**` (used by `/login` signup confirmation and `/resetPassword` recovery links).
 
 ---
 
@@ -31,14 +41,16 @@ By default, paid events use **Direct UPI QR + UTR Verification**:
 2. In Vercel, click **Add New -> Project** and import your GitHub repo.
 3. Keep **Root Directory** as `.` (the repository root) — [`vercel.json`](./vercel.json) automatically installs dependencies, builds `frontend/dist`, routes `/api/*` to the serverless functions in `api/`, and rewrites SPA routes to `index.html`.
 4. Add these **Environment Variables** in Vercel Project Settings:
-   - `VITE_SUPABASE_URL` = `https://<project>.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY` = your Supabase anon key
-   - `SUPABASE_URL` = `https://<project>.supabase.co`
-   - `SUPABASE_SERVICE_ROLE_KEY` = from Supabase **Project Settings -> API -> service_role** *(server-only; never prefix with `VITE_`)*
-   - `RAZORPAY_KEY_ID` = `rzp_test_...` (or `rzp_live_...`)
-   - `RAZORPAY_KEY_SECRET` = your Razorpay secret
-   - `RAZORPAY_WEBHOOK_SECRET` = your webhook secret
-   - `FRONTEND_ORIGIN` = `https://your-app.vercel.app`
+   - **Required (Frontend + Direct UPI QR):**
+     - `VITE_SUPABASE_URL` = `https://<project>.supabase.co`
+     - `VITE_SUPABASE_ANON_KEY` = your Supabase anon key
+   - **Optional (only if enabling legacy `/api/payments/*` Razorpay endpoints):**
+     - `SUPABASE_URL` = `https://<project>.supabase.co`
+     - `SUPABASE_SERVICE_ROLE_KEY` = from Supabase **Project Settings -> API -> service_role** *(server-only; never prefix with `VITE_`)*
+     - `RAZORPAY_KEY_ID` = `rzp_test_...` (or `rzp_live_...`)
+     - `RAZORPAY_KEY_SECRET` = your Razorpay secret
+     - `RAZORPAY_WEBHOOK_SECRET` = your webhook secret
+     - `FRONTEND_ORIGIN` = `https://your-app.vercel.app`
 5. Click **Deploy**.
 6. Verify the serverless API is live by opening `https://your-app.vercel.app/api/health` — it should return:
    ```json
